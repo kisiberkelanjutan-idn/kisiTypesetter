@@ -1,0 +1,94 @@
+# Genus names that must be italic on their own (e.g. "Diadema sp."), one per
+# line. Species-level names are detected automatically from Latin morphology,
+# so this file only needs genera whose bare mention should be italicized.
+# Matching is case-sensitive: only the capitalized genus form is italicized.
+# "#" starts a comment.
+
+# --- Bacteria and fungi ---
+Staphylococcus
+Streptococcus
+Escherichia
+Klebsiella
+Pseudomonas
+Acinetobacter
+Enterococcus
+Salmonella
+Shigella
+Vibrio
+Helicobacter
+Neisseria
+Treponema
+Mycobacterium
+Corynebacterium
+Clostridium
+Listeria
+Bacillus
+Candida
+Cryptococcus
+Aspergillus
+
+# --- Parasites ---
+Plasmodium
+Toxoplasma
+Entamoeba
+Giardia
+Trichomonas
+Ascaris
+Enterobius
+Wuchereria
+Schistosoma
+
+# --- Arthropod vectors ---
+Aedes
+Anopheles
+Culex
+
+# --- Marine invertebrates ---
+Diadema
+Tripneustes
+Echinometra
+Acanthaster
+Linckia
+Culcita
+Holothuria
+Stichopus
+Ophiocoma
+Asterias
+Acropora
+Porites
+Pocillopora
+Montipora
+Penaeus
+Litopenaeus
+Scylla
+Portunus
+Crassostrea
+Perna
+Anadara
+Mytilus
+Haliotis
+Babylonia
+Tridacna
+
+# --- Seaweeds and seagrasses ---
+Sargassum
+Gracilaria
+Kappaphycus
+Eucheuma
+Ulva
+Caulerpa
+Halimeda
+Enhalus
+Thalassia
+
+# --- Fish and marine vertebrates ---
+Epinephelus
+Lates
+Oreochromis
+Chanos
+Hippocampus
+Chelonia
+Eretmochelys
+Dugong
+Tursiops
+Rhincodon

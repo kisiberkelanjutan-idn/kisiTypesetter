@@ -1,5 +1,11 @@
 # Latin expressions and binomial nomenclature that AMA Manual of Style (11th ed.),
 # ICMJE and Vancouver require in italics. One term per line.
+#
+# This is the curated seed list. Unlisted binomials such as "Diadema setosum"
+# are detected automatically from Latin word morphology, and genus-only names
+# come from taxon_genera.txt. Extra data can be dropped in as any additional
+# latin_terms*.txt file in this folder (e.g. an export from GBIF or ITIS) and is
+# merged automatically without a code change.
 # "#" starts a comment. Matching is case-insensitive, whole-word, longest phrase
 # first, and tolerates multiple/odd spaces between words.
 #
@@ -142,3 +148,81 @@ G. lamblia
 T. vaginalis
 A. lumbricoides
 A. aegypti
+
+# --- Marine, fisheries and aquaculture taxa (common in Indonesian journals) ---
+Diadema setosum
+Diadema antillarum
+Tripneustes gratilla
+Echinometra mathaei
+Echinometra lucunter
+Acanthaster planci
+Linckia laevigata
+Culcita novaeguineae
+Holothuria scabra
+Holothuria atra
+Holothuria fuscogilva
+Stichopus hermanni
+Stichopus chloronotus
+Ophiocoma erinaceus
+Asterias rubens
+Acropora millepora
+Acropora cervicornis
+Porites lutea
+Porites cylindrica
+Pocillopora damicornis
+Montipora digitata
+Sargassum polycystum
+Sargassum aquifolium
+Gracilaria verrucosa
+Gracilaria salicornia
+Kappaphycus alvarezii
+Eucheuma denticulatum
+Ulva lactuca
+Caulerpa racemosa
+Halimeda opuntia
+Enhalus acoroides
+Thalassia hemprichii
+Penaeus monodon
+Litopenaeus vannamei
+Scylla serrata
+Scylla olivacea
+Portunus pelagicus
+Epinephelus coioides
+Lates calcarifer
+Oreochromis niloticus
+Chanos chanos
+Crassostrea gigas
+Crassostrea iredalei
+Perna viridis
+Anadara granosa
+Mytilus edulis
+Haliotis asinina
+Babylonia spirata
+Tridacna maxima
+Tridacna squamosa
+Hippocampus kuda
+Chelonia mydas
+Eretmochelys imbricata
+Dugong dugon
+Tursiops truncatus
+Rhincodon typus
+
+# --- Abbreviated forms of the marine taxa above ---
+D. setosum
+T. gratilla
+A. planci
+H. scabra
+P. monodon
+L. vannamei
+S. serrata
+P. pelagicus
+E. coioides
+L. calcarifer
+O. niloticus
+C. chanos
+C. gigas
+P. viridis
+A. granosa
+H. asinina
+C. mydas
+D. dugon

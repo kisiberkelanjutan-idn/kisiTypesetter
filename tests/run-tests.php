@@ -1370,6 +1370,40 @@ $latinNegativeItalic = array_values(array_filter(array_map(
 )));
 assertTrue($latinNegativeItalic === [], 'LatinTermFormatter ignores look-alike words (invitro, data)');
 
+$latinAutoRuns = LatinTermFormatter::split('Diadema setosum dan D. setosum, lalu Diadema sp. ditemukan.');
+$latinAutoJoined = '';
+$latinAutoItalic = [];
+foreach ($latinAutoRuns as $latinAutoSeg) {
+    $latinAutoJoined .= $latinAutoSeg['text'];
+    if ($latinAutoSeg['italic']) {
+        $latinAutoItalic[] = $latinAutoSeg['text'];
+    }
+}
+assertTrue($latinAutoJoined === 'Diadema setosum dan D. setosum, lalu Diadema sp. ditemukan.', 'LatinTermFormatter auto-detection preserves the original text');
+assertTrue($latinAutoItalic === ['Diadema setosum', 'D. setosum', 'Diadema sp.'], 'LatinTermFormatter italicizes unlisted binomials, later abbreviations and genus-only names');
+
+$latinTriRuns = LatinTermFormatter::split('Subspesies Diadema setosum setosum diuji.');
+$latinTriItalic = array_values(array_filter(array_map(
+    static fn ($r) => $r['italic'] ? $r['text'] : '',
+    $latinTriRuns
+)));
+assertTrue($latinTriItalic === ['Diadema setosum setosum'], 'LatinTermFormatter italicizes unlisted trinomial (subspecies) names');
+
+$latinStopRuns = LatinTermFormatter::split('Data analysis dan The study serta Indonesia pada tahun 2024.');
+$latinStopItalic = array_values(array_filter(array_map(
+    static fn ($r) => $r['italic'] ? $r['text'] : '',
+    $latinStopRuns
+)));
+assertTrue($latinStopItalic === [], 'LatinTermFormatter keeps ordinary capitalized words roman (stopwords)');
+
+$latinAutoArticle = $articleFull;
+$latinAutoArticle['sections']['pendahuluan'] = [[
+    'type' => 'paragraph',
+    'text' => 'Diadema setosum diukur.',
+]];
+$latinAutoJats = JatsXmlGenerator::generate($latinAutoArticle);
+assertTrue(strpos($latinAutoJats, '<italic>Diadema setosum</italic>') !== false, 'JATS XML italicizes automatically detected binomials');
+
 $latinArticle = $articleFull;
 $latinArticle['sections']['pendahuluan'] = [[
     'type' => 'paragraph',
