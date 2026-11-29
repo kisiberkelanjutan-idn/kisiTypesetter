@@ -255,6 +255,7 @@ class JatsXmlGenerator
         }
         $an->appendChild($corresp);
 
+        $isVol2Plus = LanguageAuditor::isVolume2Plus($data['volume'] ?? '1');
         $isVol3Plus = LanguageAuditor::isVolume3Plus($data['volume'] ?? '1');
         $contributorRoles = trim((string) ($data['contributor_roles'] ?? ''));
         if ($isVol3Plus && $contributorRoles === '') {
@@ -372,7 +373,7 @@ class JatsXmlGenerator
                     $absId->appendChild($sec);
                 }
                 $sdgsId = trim((string) ($data['sdgs_id'] ?? ''));
-                if ($isVol3Plus && $sdgsId !== '') {
+                if ($isVol2Plus && $sdgsId !== '') {
                     $secSdg = $dom->createElement('sec');
                     $secSdg->setAttribute('content-type', 'sdgs');
                     $secSdg->appendChild($dom->createElement('title', 'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)'));
@@ -402,7 +403,7 @@ class JatsXmlGenerator
                     $absEn->appendChild($sec);
                 }
                 $sdgsEn = trim((string) ($data['sdgs_en'] ?? ''));
-                if ($isVol3Plus && $sdgsEn !== '') {
+                if ($isVol2Plus && $sdgsEn !== '') {
                     $secSdgEn = $dom->createElement('sec');
                     $secSdgEn->setAttribute('content-type', 'sdgs');
                     $secSdgEn->appendChild($dom->createElement('title', 'Contribution to Sustainable Development Goals (SDGs)'));

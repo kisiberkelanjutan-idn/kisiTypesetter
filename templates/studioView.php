@@ -958,7 +958,7 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
                             <input type="text" id="f_keywords_id" placeholder="Sosial budaya; Pemberian ASI" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)">
                         </div>
                         <div class="field-group" id="vol3SdgsIdGroup" style="display:none;margin-bottom:0;">
-                            <label>Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs) <span class="hint">(Vol 3+ / Letter)</span></label>
+                            <label>Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs) <span class="hint">(Vol 2+ / Letter)</span></label>
                             <textarea id="f_sdgs_id" rows="2" placeholder="Penelitian ini berkontribusi pada pencapaian Tujuan Pembangunan Berkelanjutan (TPB/SDGs)..." oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
                         </div>
                     </div>
@@ -988,7 +988,7 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
                             <input type="text" id="f_keywords_en" placeholder="Breastfeeding; Socio-cultural" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)">
                         </div>
                         <div class="field-group" id="vol3SdgsEnGroup" style="display:none;margin-bottom:0;">
-                            <label>Contribution to Sustainable Development Goals (SDGs) <span class="hint">(Vol 3+ / Letter — Italic)</span></label>
+                            <label>Contribution to Sustainable Development Goals (SDGs) <span class="hint">(Vol 2+ / Letter — Italic)</span></label>
                             <textarea id="f_sdgs_en" rows="2" placeholder="This study contributes to achieving the Sustainable Development Goals (SDGs)..." oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
                         </div>
                     </div>
@@ -1383,6 +1383,11 @@ function mergeImradSectionsIntoDirectBody() {
     showToast(`📥 ${moved} blok dari bagian IMRaD digabungkan ke Badan Artikel Langsung.`, 'success');
 }
 
+function isVolume2Plus(vol) {
+    const num = parseInt(String(vol || '').replace(/\D+/g, ''), 10);
+    return !isNaN(num) && num >= 2;
+}
+
 function isVolume3Plus(vol) {
     const num = parseInt(String(vol || '').replace(/\D+/g, ''), 10);
     return !isNaN(num) && num >= 3;
@@ -1485,6 +1490,7 @@ function rebuildContributorRolesDefault() {
 }
 
 function applyVolumeTemplateMode() {
+    const vol2Plus = isVolume2Plus(articleState.volume);
     const vol3Plus = isVolume3Plus(articleState.volume);
     const badge = document.getElementById('volumeTemplateModeBadge');
     const datesRow = document.getElementById('vol3DatesRow');
@@ -1500,14 +1506,23 @@ function applyVolumeTemplateMode() {
             badge.style.background = '#ecfdf5';
             badge.style.color = '#065f46';
             badge.style.border = '1px solid #a7f3d0';
+        } else if (vol2Plus) {
+            badge.textContent = '📚 Mode Vol 2: Kontribusi TPB/SDGs (ID & EN), Dengan Boks Re-typeset 2026 & Footer Bulan Indonesia';
+            badge.style.background = '#eff6ff';
+            badge.style.color = '#1e40af';
+            badge.style.border = '1px solid #bfdbfe';
         } else {
-            badge.textContent = '📚 Mode Arsip Vol 1–2: Dengan Boks Re-typeset 2026 (Footer tetap Bulan Indonesia)';
+            badge.textContent = '📚 Mode Arsip Vol 1: Dengan Boks Re-typeset 2026 (Footer tetap Bulan Indonesia)';
             badge.style.background = '#f1f5f9';
             badge.style.color = '#334155';
             badge.style.border = '1px solid #cbd5e1';
         }
     }
-    const showSdgs = vol3Plus || isNoAbstractType(articleState.article_type);
+    const hasSavedSdgs = Boolean(
+        (articleState.sdgs_id && String(articleState.sdgs_id).trim()) ||
+        (articleState.sdgs_en && String(articleState.sdgs_en).trim())
+    );
+    const showSdgs = vol2Plus || isNoAbstractType(articleState.article_type) || hasSavedSdgs;
     if (datesRow) datesRow.style.display = vol3Plus ? 'grid' : 'none';
     if (rolesGrp) rolesGrp.style.display = vol3Plus ? 'block' : 'none';
     if (sdgsIdGrp) sdgsIdGrp.style.display = showSdgs ? 'block' : 'none';

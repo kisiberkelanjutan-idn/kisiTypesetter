@@ -50,6 +50,15 @@ class LanguageAuditor
     }
 
     /**
+     * Articles published in Volume 2 Nomor 1 and onward include Indonesian & English TPB/SDGs contribution statements.
+     */
+    public static function isVolume2Plus($volume): bool
+    {
+        $digits = preg_replace('/\D+/', '', trim((string) $volume));
+        return $digits !== '' && (int) $digits >= 2;
+    }
+
+    /**
      * Articles published in Volume 3 and onward adopt the updated 2026+ front-matter layout
      * (Received/Accepted/Contributor's Roles, SDGs boxes, and Publisher's Note without re-typeset box).
      */
@@ -244,7 +253,7 @@ class LanguageAuditor
         };
 
         // 1. Fixed-language front-matter fields (audit ID & EN titles whenever filled; omit narrative abstracts for DATA REPORT & LETTER while keeping Keywords & SDGs)
-        $includeSdgs = self::isVolume3Plus($articleData['volume'] ?? '1') || $noAbstract;
+        $includeSdgs = self::isVolume2Plus($articleData['volume'] ?? '1') || $noAbstract;
         $fixedFields = [
             ['path' => 'title_id', 'label' => 'Judul Artikel (ID)', 'lang' => 'id', 'text' => (string) ($articleData['title_id'] ?? '')],
             ['path' => 'title_en', 'label' => 'Article Title (EN)', 'lang' => 'en', 'text' => (string) ($articleData['title_en'] ?? '')],

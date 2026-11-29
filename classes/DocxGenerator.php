@@ -398,20 +398,19 @@ class DocxGenerator
         }
 
         // --- F. Row 7 Cell 1: Indonesian Structured Abstract (always rendered in DOCX/PDF when filled, even if JATS XML is English-only) ---
-        $isVol3Plus = LanguageAuditor::isVolume3Plus($data['volume'] ?? '1');
+        $isVol2Plus = LanguageAuditor::isVolume2Plus($data['volume'] ?? '1');
         $sdgsId = trim((string) ($data['sdgs_id'] ?? ''));
         $sdgsEn = trim((string) ($data['sdgs_en'] ?? ''));
 
         $abEnRow = $rows->item(8);
-        $hasIdAbsData = (
+        $hasIdNarrativeOrKw = (
             trim($data['abstract_id']['pendahuluan_metode'] ?? '') !== ''
             || trim($data['abstract_id']['hasil'] ?? '') !== ''
             || trim($data['abstract_id']['kesimpulan_saran'] ?? '') !== ''
             || trim($data['keywords_id'] ?? '') !== ''
-            || $sdgsId !== ''
         );
 
-        if (!$hasIdAbsData) {
+        if (!$hasIdNarrativeOrKw) {
             // Remove empty Indonesian ABSTRAK header & body rows (6 & 7); preserve Row 5 (last sidebar vMerge continuation) before Row 8
             for ($ri = 7; $ri >= 6; $ri--) {
                 $rowNode = $rows->item($ri);
@@ -453,36 +452,36 @@ class DocxGenerator
                     $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
             }
+        }
 
-            // Vol 3+: Insert full-width shaded (#E8E8E8) SDGs Indonesian block between ABSTRAK and ABSTRACT rows
-            if ($isVol3Plus && $sdgsId !== '' && $abEnRow instanceof DOMElement) {
-                $sdgsRow = $abEnRow->cloneNode(true);
-                if ($sdgsRow instanceof DOMElement) {
-                    $sdgsCell = $xpath->query('./w:tc[1]', $sdgsRow)->item(0);
-                    if ($sdgsCell instanceof DOMElement) {
-                        self::clearCellParagraphs($sdgsCell, $xpath);
-                        $tcPr = $xpath->query('./w:tcPr', $sdgsCell)->item(0);
-                        if ($tcPr instanceof DOMElement) {
-                            $oldShd = $xpath->query('./w:shd', $tcPr)->item(0);
-                            if ($oldShd) {
-                                $tcPr->removeChild($oldShd);
-                            }
-                            $shd = $dom->createElementNS(self::NS_W, 'w:shd');
-                            $shd->setAttribute('w:val', 'clear');
-                            $shd->setAttribute('w:color', 'auto');
-                            $shd->setAttribute('w:fill', 'E8E8E8');
-                            $tcPr->appendChild($shd);
+        // Vol 2+: Insert full-width shaded (#E8E8E8) SDGs Indonesian block between ABSTRAK and ABSTRACT rows
+        if ($isVol2Plus && $sdgsId !== '' && $abEnRow instanceof DOMElement) {
+            $sdgsRow = $abEnRow->cloneNode(true);
+            if ($sdgsRow instanceof DOMElement) {
+                $sdgsCell = $xpath->query('./w:tc[1]', $sdgsRow)->item(0);
+                if ($sdgsCell instanceof DOMElement) {
+                    self::clearCellParagraphs($sdgsCell, $xpath);
+                    $tcPr = $xpath->query('./w:tcPr', $sdgsCell)->item(0);
+                    if ($tcPr instanceof DOMElement) {
+                        $oldShd = $xpath->query('./w:shd', $tcPr)->item(0);
+                        if ($oldShd) {
+                            $tcPr->removeChild($oldShd);
                         }
-                        $sdgsCell->appendChild(self::createStyledPara(
-                            $dom,
-                            'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)',
-                            ['bold' => true]
-                        ));
-                        $sdgsCell->appendChild(self::createStyledPara($dom, $sdgsId, ['jc' => 'both']));
-                        $sdgsCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
+                        $shd = $dom->createElementNS(self::NS_W, 'w:shd');
+                        $shd->setAttribute('w:val', 'clear');
+                        $shd->setAttribute('w:color', 'auto');
+                        $shd->setAttribute('w:fill', 'E8E8E8');
+                        $tcPr->appendChild($shd);
                     }
-                    $tbl->insertBefore($sdgsRow, $abEnRow);
+                    $sdgsCell->appendChild(self::createStyledPara(
+                        $dom,
+                        'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)',
+                        ['bold' => true]
+                    ));
+                    $sdgsCell->appendChild(self::createStyledPara($dom, $sdgsId, ['jc' => 'both']));
+                    $sdgsCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
+                $tbl->insertBefore($sdgsRow, $abEnRow);
             }
         }
 
@@ -523,7 +522,7 @@ class DocxGenerator
                 $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
             }
 
-            if ($isVol3Plus && $sdgsEn !== '') {
+            if ($isVol2Plus && $sdgsEn !== '') {
                 $abEnCell->appendChild(self::createStyledPara(
                     $dom,
                     'Contribution to Sustainable Development Goals (SDGs)',

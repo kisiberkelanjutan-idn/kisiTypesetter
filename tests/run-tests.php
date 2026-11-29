@@ -1169,6 +1169,96 @@ assertTrue(
     'Handler, Studio UI, and JatsHtmlRenderer wire state persistence endpoints, lowercase journal conjunction "dan", and updated tab menu titles'
 );
 
+// 18. Verify Bilingual SDGs Support Starting Volume 2 Nomor 1 across Studio, DOCX/PDF, JATS XML, HTML Digest, & LanguageAuditor
+assertTrue(
+    !LanguageAuditor::isVolume2Plus('1')
+        && LanguageAuditor::isVolume2Plus('2')
+        && LanguageAuditor::isVolume2Plus('Vol. 2')
+        && LanguageAuditor::isVolume2Plus('3')
+        && !LanguageAuditor::isVolume3Plus('2'),
+    'LanguageAuditor::isVolume2Plus activates starting Volume 2 while keeping Volume 3+ layout gate separate'
+);
+
+$vol2No1Data = array_merge($articleFull, [
+    'volume' => '2',
+    'issue_number' => '1',
+    'copyright_year' => '2025',
+    'published_date' => 'March 30, 2025',
+    'footer_issue_line' => 'Volume 2 Nomor 1, January-March 2025',
+    'sdgs_id' => 'Penelitian ini berkontribusi pada pencapaian Tujuan Pembangunan Berkelanjutan (TPB/SDGs) Tujuan 3 tentang kehidupan sehat dan sejahtera.',
+    'sdgs_en' => 'This study contributes to achieving the Sustainable Development Goals (SDGs) Goal 3 on good health and well-being.',
+]);
+
+$tmpV2Docx = tempnam(sys_get_temp_dir(), 'kisi_v2n1_') . '.docx';
+assertTrue(DocxGenerator::generate($vol2No1Data, $masterDocx, $tmpV2Docx), 'DocxGenerator builds Volume 2 Nomor 1 DOCX with bilingual SDGs');
+$v2Zip = new ZipArchive();
+$v2DocXml = '';
+$v2FooterXml = '';
+if ($v2Zip->open($tmpV2Docx) === true) {
+    $v2DocXml = (string) $v2Zip->getFromName('word/document.xml');
+    $v2FooterXml = (string) $v2Zip->getFromName('word/footer1.xml');
+    $v2Zip->close();
+}
+assertTrue(
+    strpos($v2DocXml, 'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)') !== false
+        && strpos($v2DocXml, 'w:fill="E8E8E8"') !== false
+        && strpos($v2DocXml, 'Contribution to Sustainable Development Goals (SDGs)') !== false
+        && strpos($v2DocXml, 're-typeset in 2026') !== false
+        && strpos($v2FooterXml, 'Januari-Maret 2025') !== false,
+    'Volume 2 Nomor 1 DOCX renders both Indonesian shaded TPB/SDGs box and English SDGs while keeping Vol 2 re-typeset box and Indonesian footer'
+);
+
+$v2Parsed = DocxParser::parse($tmpV2Docx);
+@unlink($tmpV2Docx);
+assertTrue(
+    strpos($v2Parsed['sdgs_id'] ?? '', 'Tujuan Pembangunan Berkelanjutan') !== false
+        && strpos($v2Parsed['sdgs_en'] ?? '', 'Sustainable Development Goals') !== false,
+    'DocxParser round-trips both Indonesian and English SDGs from Volume 2 Nomor 1 DOCX'
+);
+
+$vol2BilingualData = array_merge($vol2No1Data, ['form_mode' => 'bilingual']);
+$v2JatsBilingual = JatsXmlGenerator::generate($vol2BilingualData);
+$v2Dom = new DOMDocument();
+assertTrue($v2Dom->loadXML($v2JatsBilingual) !== false, 'JatsXmlGenerator builds valid XML for Volume 2 Nomor 1');
+assertTrue(
+    strpos($v2JatsBilingual, 'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)') !== false
+        && strpos($v2JatsBilingual, 'Contribution to Sustainable Development Goals (SDGs)') !== false
+        && substr_count($v2JatsBilingual, 'content-type="sdgs"') === 2,
+    'Volume 2 Nomor 1 bilingual JATS XML emits both ID & EN <sec content-type="sdgs"> elements'
+);
+
+$v2Html = JatsHtmlRenderer::renderFullTextHtml($v2JatsBilingual, ['form_language_mode' => 'bilingual']);
+assertTrue(
+    strpos($v2Html, 'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)') !== false
+        && strpos($v2Html, 'Contribution to Sustainable Development Goals (SDGs)') !== false,
+    'JatsHtmlRenderer renders both Indonesian and English SDGs sections for Volume 2 Nomor 1'
+);
+
+$vol2HybridData = array_merge($vol2No1Data, ['form_mode' => 'en']);
+$v2JatsEn = JatsXmlGenerator::generate($vol2HybridData);
+assertTrue(
+    strpos($v2JatsEn, 'Contribution to Sustainable Development Goals (SDGs)') !== false
+        && strpos($v2JatsEn, 'Kontribusi terhadap Target Pembangunan Berkelanjutan') === false,
+    'Volume 2 Nomor 1 English-only JATS XML emits English SDGs section cleanly'
+);
+
+$vol2AuditData = $vol2No1Data;
+$vol2AuditData['sdgs_id'] = 'Penelitian ini melakukan analisa terhadap capaian TPB Tujuan 3.';
+$vol2AuditData['sdgs_en'] = 'This study analyses maternal health outcomes for SDG 3.';
+$vol2AuditRes = LanguageAuditor::audit($vol2AuditData, ['body_lang' => 'id']);
+$vol2AuditPaths = array_column($vol2AuditRes['issues'] ?? [], 'field_path');
+assertTrue(
+    in_array('sdgs_id', $vol2AuditPaths, true) && in_array('sdgs_en', $vol2AuditPaths, true),
+    'LanguageAuditor audits both sdgs_id and sdgs_en starting from Volume 2 Nomor 1'
+);
+
+assertTrue(
+    strpos($studioUpdatedSource, 'function isVolume2Plus(') !== false
+        && strpos($studioUpdatedSource, '(Vol 2+ / Letter)') !== false
+        && strpos($studioUpdatedSource, '(Vol 2+ / Letter — Italic)') !== false,
+    'Studio UI exposes Indonesian and English SDGs inputs starting from Volume 2'
+);
+
 if ($failures > 0) {
     fwrite(STDERR, "\nTotal test failures: {$failures}\n");
     exit(1);
