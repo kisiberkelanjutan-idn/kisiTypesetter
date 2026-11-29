@@ -13,6 +13,7 @@ require_once $root . '/classes/HealthTableFormatter.php';
 require_once $root . '/classes/LanguageAuditor.php';
 require_once $root . '/classes/VancouverFormatter.php';
 require_once $root . '/classes/ArticleStateStore.php';
+require_once $root . '/classes/CoverImageManager.php';
 require_once $root . '/classes/GeminiRestructurer.php';
 require_once $root . '/classes/DocxParser.php';
 require_once $root . '/classes/DocxGenerator.php';
@@ -20,6 +21,7 @@ require_once $root . '/classes/JatsXmlGenerator.php';
 require_once $root . '/classes/JatsHtmlRenderer.php';
 
 use APP\plugins\generic\kisiTypesetter\classes\ArticleStateStore;
+use APP\plugins\generic\kisiTypesetter\classes\CoverImageManager;
 use APP\plugins\generic\kisiTypesetter\classes\DocxGenerator;
 use APP\plugins\generic\kisiTypesetter\classes\DocxParser;
 use APP\plugins\generic\kisiTypesetter\classes\GeminiRestructurer;
@@ -1257,6 +1259,93 @@ assertTrue(
         && strpos($studioUpdatedSource, '(Vol 2+ / Letter)') !== false
         && strpos($studioUpdatedSource, '(Vol 2+ / Letter — Italic)') !== false,
     'Studio UI exposes Indonesian and English SDGs inputs starting from Volume 2'
+);
+
+// 19. Verify International-Standard OJS Issue Cover Image Selection & Rendering (PLOS / Frontiers)
+// A. Manual selection strictly required: unselected figures/tables return null
+$noCoverSelectedData = $vol3Data;
+assertTrue(
+    CoverImageManager::extractSelectedCoverSpec($noCoverSelectedData) === null,
+    'CoverImageManager does not auto-pick Cover Image when editor has not manually selected a Figure or Table block'
+);
+
+// B. Manual Figure Panel 2 selection: builds clean single-panel RGB PNG and accessible altText without "Gambar 1." prefix
+$onePxPngB64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR42mP8z/C/HwMDAwMjAAk2AgH+xZ8UAAAAAElFTkSuQmCC';
+$figCoverArticle = $vol3Data;
+$figCoverArticle['sections']['hasil'] = [
+    [
+        'type' => 'image',
+        'data' => $onePxPngB64,
+        'data2' => $onePxPngB64,
+        'caption' => 'Gambar 1. Tren penurunan anemia ibu hamil pasca edukasi gizi.',
+        'alt' => '',
+        'alt2' => 'Grafik garis penurunan prevalensi anemia trimester III',
+        'is_cover' => true,
+        'cover_slot' => 2,
+    ],
+];
+$figSpec = CoverImageManager::extractSelectedCoverSpec($figCoverArticle);
+assertTrue(
+    is_array($figSpec)
+        && $figSpec['type'] === 'image'
+        && $figSpec['slot'] === 2
+        && $figSpec['alt_text'] === 'Grafik garis penurunan prevalensi anemia trimester III',
+    'CoverImageManager extracts manually selected Figure Panel 2 and uses panel alt text for OJS accessibility'
+);
+$figAsset = CoverImageManager::buildCoverPngBinary($figSpec);
+assertTrue(
+    is_array($figAsset)
+        && substr($figAsset['binary'] ?? '', 0, 8) === "\x89PNG\r\n\x1a\n"
+        && ($figAsset['mime'] ?? '') === 'image/png',
+    'CoverImageManager normalizes selected Figure panel onto clean RGB PNG'
+);
+
+// C. Manual Table selection: renders clean 3-line scientific table PNG (no caption, no footnote) + cleaned altText
+$tblCoverArticle = $vol3Data;
+$tblBlockForCover = $formattedTbl;
+$tblBlockForCover['is_cover'] = true;
+$tblCoverArticle['sections']['hasil'] = [$tblBlockForCover];
+$tblSpec = CoverImageManager::extractSelectedCoverSpec($tblCoverArticle);
+assertTrue(
+    is_array($tblSpec)
+        && $tblSpec['type'] === 'table'
+        && $tblSpec['alt_text'] === 'Karakteristik Responden',
+    'CoverImageManager strips "Tabel 1." numbering prefix when building accessible altText for Table Cover Image'
+);
+if (function_exists('imagecreatetruecolor') && function_exists('imagepng')) {
+    $tblAsset = CoverImageManager::buildCoverPngBinary($tblSpec);
+    $tblImgInfo = is_array($tblAsset) ? @getimagesizefromstring($tblAsset['binary']) : false;
+    assertTrue(
+        is_array($tblAsset)
+            && is_array($tblImgInfo)
+            && $tblImgInfo[0] === 1600
+            && $tblImgInfo[1] >= 220
+            && ($tblImgInfo['mime'] ?? '') === 'image/png',
+        'CoverImageManager renders clean 1600px 3-line scientific Table Cover PNG without caption or footnote clutter'
+    );
+}
+
+// D. Verify ArticleStateStore preserves is_cover & cover_slot across Studio reloads
+$coverStateDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'kisi_cov_state_' . str_replace('.', '', uniqid('', true));
+ArticleStateStore::save(1, 512, $figCoverArticle, ['saved_reason' => 'save_to_galley'], $coverStateDir);
+$reloadedCoverState = ArticleStateStore::load(1, 512, $coverStateDir);
+ArticleStateStore::delete(1, 512, $coverStateDir);
+@rmdir($coverStateDir);
+assertTrue(
+    is_array($reloadedCoverState)
+        && !empty($reloadedCoverState['article']['sections']['hasil'][0]['is_cover'])
+        && (int) ($reloadedCoverState['article']['sections']['hasil'][0]['cover_slot'] ?? 0) === 2,
+    'ArticleStateStore preserves selected Cover Image block & slot across Studio edit history reloads'
+);
+
+$handlerLatestSrc = (string) file_get_contents($root . '/classes/KisiTypesetterHandler.php');
+$studioLatestSrc = (string) file_get_contents($root . '/templates/studioView.php');
+assertTrue(
+    strpos($handlerLatestSrc, 'CoverImageManager::extractSelectedCoverSpec') !== false
+        && strpos($handlerLatestSrc, 'CoverImageManager::applyToOjsPublication') !== false
+        && strpos($studioLatestSrc, 'toggleBlockCoverSelection') !== false
+        && strpos($studioLatestSrc, 'renderCleanTableToCanvas') !== false,
+    'Handler and Studio UI wire manual Cover Image selection, Canvas 3-line table rendering, and OJS Publication overwrite'
 );
 
 if ($failures > 0) {

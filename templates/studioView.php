@@ -1102,8 +1102,9 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
 
 <!-- Sticky Bottom Action Bar -->
 <div class="sticky-footer">
-    <div style="font-size:13px;color:var(--kisi-muted);">
-        💡 <strong>Tips:</strong> Pastikan bagian <em>Review Editor</em> dan <em>ABSTRAK 3 bagian</em> sudah sesuai di pratinjau sebelum mengunduh atau menyimpan ke Galley.
+    <div style="font-size:13px;color:var(--kisi-muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span>💡 <strong>Tips:</strong> Pastikan bagian <em>Review Editor</em> dan <em>ABSTRAK 3 bagian</em> sudah sesuai di pratinjau sebelum mengunduh atau menyimpan ke Galley.</span>
+        <span id="coverSelectionStatusBadge" style="display:none;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;"></span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <button type="button" class="btn btn-navy btn-sm" onclick="downloadGeneratedFile('generateDocx')">
@@ -2020,9 +2021,14 @@ function renderBodySectionsEditor(flashTarget = null) {
                 blk = { type: 'paragraph', text: blk };
                 articleState.sections[secKey][bIdx] = blk;
             }
+            const isCoverBlock = !!blk.is_cover && (blk.type === 'table' || blk.type === 'image');
             const item = document.createElement('div');
             const shouldFlash = flashTarget && flashTarget.sec === secKey && flashTarget.idx === bIdx;
             item.className = 'block-item' + (shouldFlash ? ' block-flash' : '');
+            if (isCoverBlock) {
+                item.style.borderColor = '#10b981';
+                item.style.boxShadow = '0 0 0 2px rgba(16, 185, 129, 0.14)';
+            }
             item.dataset.secKey = secKey;
             item.dataset.bIdx = String(bIdx);
             item.dataset.bType = blk.type || 'paragraph';
@@ -2045,9 +2051,9 @@ function renderBodySectionsEditor(flashTarget = null) {
             ` : '';
 
             const badgeText = blk.type === 'table'
-                ? '📊 TABEL PENELITIAN'
+                ? ('📊 TABEL PENELITIAN' + (isCoverBlock ? ' · 🌟 COVER IMAGE OJS' : ''))
                 : (blk.type === 'image'
-                    ? '🖼️ GAMBAR / FIGURE'
+                    ? ('🖼️ GAMBAR / FIGURE' + (isCoverBlock ? ` · 🌟 COVER IMAGE OJS${(blk.cover_slot || 1) === 2 ? ' (GAMBAR 2)' : ''}` : ''))
                     : (blk.type === 'subheading' ? '🔖 SUB-JUDUL (L2 BOLD)' : (blk.type === 'subheading_l3' ? '🏷️ SUB-SUB-JUDUL (L3)' : '¶ PARAGRAF')));
 
             const blockHeaderHtml = `
@@ -2089,12 +2095,17 @@ function renderBodySectionsEditor(flashTarget = null) {
                 const imgPreview2 = imgSrc2
                     ? `<img src="${escapeHtml(imgSrc2)}" alt="${escapeHtml(blk.alt2 || blk.caption || 'Gambar')}" style="max-width:100%;max-height:280px;display:block;margin:0 auto 8px;border:1px solid #e2e8f0;border-radius:6px;">`
                     : '<div style="padding:12px;text-align:center;color:#94a3b8;border:1px dashed #cbd5e1;border-radius:6px;margin-bottom:8px;font-size:11.5px;">Gambar kedua (opsional) belum dipilih.</div>';
+                const isSlot1Cover = isCoverBlock && (parseInt(blk.cover_slot || 1, 10) !== 2);
+                const isSlot2Cover = isCoverBlock && (parseInt(blk.cover_slot || 1, 10) === 2);
                 item.innerHTML = blockHeaderHtml + `
                     ${imgPreview}
                     <div class="field-group" style="margin-bottom:8px;">
                         <label>Gambar 1 (PNG, JPG, GIF, BMP, TIFF — tersimpan di dalam DOCX, JATS &amp; HTML)</label>
                         <input type="file" accept="image/png,image/jpeg,image/gif,image/bmp,image/tiff" onchange="setBlockImageFromFile('${secKey}', ${bIdx}, this, 1)">
-                        ${imgSrc ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-xs" onclick="clearBlockImage('${secKey}', ${bIdx}, 1)">🗑️ Hapus Gambar 1</button></div>` : ''}
+                        ${imgSrc ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+                            <button type="button" class="btn ${isSlot1Cover ? 'btn-teal' : 'btn-outline'} btn-xs" onclick="toggleBlockCoverSelection('${secKey}', ${bIdx}, 1)" title="Standar PLOS/Frontiers: 1 panel gambar bersih tanpa caption, Alt Text otomatis terisi ke Publication &gt; Issue">${isSlot1Cover ? '✅ Dipilih sbg Cover Image (Batal)' : '🖼️ Jadikan Cover Image'}</button>
+                            <button type="button" class="btn btn-outline btn-xs" onclick="clearBlockImage('${secKey}', ${bIdx}, 1)">🗑️ Hapus Gambar 1</button>
+                        </div>` : ''}
                     </div>
                     <div style="border-top:1px dashed #cbd5e1;margin:10px 0 8px;padding-top:8px;">
                         <div style="font-size:11.5px;font-weight:700;color:#334155;margin-bottom:6px;">Gambar 2 (opsional — 1 kolom / 1 caption)</div>
@@ -2102,7 +2113,10 @@ function renderBodySectionsEditor(flashTarget = null) {
                         <div class="field-group" style="margin-bottom:8px;">
                             <label>Gambar 2 (PNG, JPG, GIF, BMP, TIFF)</label>
                             <input type="file" accept="image/png,image/jpeg,image/gif,image/bmp,image/tiff" onchange="setBlockImageFromFile('${secKey}', ${bIdx}, this, 2)">
-                            ${imgSrc2 ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-xs" onclick="clearBlockImage('${secKey}', ${bIdx}, 2)">🗑️ Hapus Gambar 2</button></div>` : ''}
+                            ${imgSrc2 ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+                                <button type="button" class="btn ${isSlot2Cover ? 'btn-teal' : 'btn-outline'} btn-xs" onclick="toggleBlockCoverSelection('${secKey}', ${bIdx}, 2)" title="Standar PLOS/Frontiers: panel Gambar 2 bersih tanpa caption, Alt Text otomatis terisi">${isSlot2Cover ? '✅ Dipilih sbg Cover (Gambar 2)' : '🖼️ Jadikan Cover (Gambar 2)'}</button>
+                                <button type="button" class="btn btn-outline btn-xs" onclick="clearBlockImage('${secKey}', ${bIdx}, 2)">🗑️ Hapus Gambar 2</button>
+                            </div>` : ''}
                         </div>
                         <div class="field-group" style="margin-bottom:0;">
                             <label>Teks Alternatif Gambar 2</label>
@@ -2175,6 +2189,7 @@ function renderBodySectionsEditor(flashTarget = null) {
         secCard.appendChild(blocksContainer);
         container.appendChild(secCard);
     });
+    updateCoverSelectionStatusBadge();
 }
 
 function armBlockDrag(handleEl) {
@@ -2282,6 +2297,7 @@ function renderTablePreviewHtml(secKey, bIdx, blk) {
     }
     alignHtml += '</div>';
 
+    const isTableCover = !!blk.is_cover;
     let html = `
         <div class="table-toolbar">
             <div style="display:flex;gap:5px;flex-wrap:wrap;">
@@ -2291,8 +2307,13 @@ function renderTablePreviewHtml(secKey, bIdx, blk) {
                 <button type="button" class="btn btn-outline btn-xs" onclick="addTableColumn('${secKey}', ${bIdx})">+ Kolom</button>
                 <button type="button" class="btn btn-outline btn-xs" onclick="removeLastTableColumn('${secKey}', ${bIdx})">- Kolom</button>
             </div>
-            <button type="button" class="btn btn-teal btn-xs" onclick="formatAllTablesHealthStandard(true)">🏥 Terapkan Standar Kesehatan</button>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button type="button" class="btn ${isTableCover ? 'btn-teal' : 'btn-outline'} btn-xs" onclick="toggleBlockCoverSelection('${secKey}', ${bIdx}, 1)" title="Standar PLOS/Frontiers: render tabel 3-garis bersih ke PNG tanpa judul/catatan kaki; judul otomatis masuk ke Alt Text OJS">${isTableCover ? '✅ Dipilih sbg Cover Image (Batal)' : '🖼️ Jadikan Cover Image'}</button>
+                ${isTableCover ? `<button type="button" class="btn btn-outline btn-xs" onclick="previewTableCoverImage('${secKey}', ${bIdx})">👁️ Cek Cover PNG</button>` : ''}
+                <button type="button" class="btn btn-teal btn-xs" onclick="formatAllTablesHealthStandard(true)">🏥 Terapkan Standar Kesehatan</button>
+            </div>
         </div>
+        <div id="tableCoverPreview_${secKey}_${bIdx}" style="display:none;margin-bottom:8px;padding:10px;background:#f8fafc;border:1px dashed #10b981;border-radius:7px;text-align:center;"></div>
         ${alignHtml}
         <div style="overflow-x:auto;"><table class="preview-table">
     `;
@@ -2695,8 +2716,306 @@ function clearBlockImage(secKey, bIdx, slot = 1) {
     blk['media_key' + suf] = '';
     blk['width' + suf] = 0;
     blk['height' + suf] = 0;
+    if (blk.is_cover && parseInt(blk.cover_slot || 1, 10) === slot) {
+        blk.is_cover = false;
+        delete blk.cover_slot;
+    }
     renderBodySectionsEditor({ sec: secKey, idx: bIdx });
     markArticleHistoryDirty();
+}
+
+function findSelectedCoverInfo() {
+    if (!articleState || !articleState.sections) return null;
+    for (const secKey of SECTION_KEYS) {
+        const blocks = articleState.sections[secKey] || [];
+        for (let i = 0; i < blocks.length; i++) {
+            const b = blocks[i];
+            if (b && b.is_cover && (b.type === 'image' || b.type === 'table')) {
+                return { secKey, bIdx: i, block: b, slot: parseInt(b.cover_slot || 1, 10) === 2 ? 2 : 1 };
+            }
+        }
+    }
+    return null;
+}
+
+function updateCoverSelectionStatusBadge() {
+    const badge = document.getElementById('coverSelectionStatusBadge');
+    if (!badge) return;
+    const sel = findSelectedCoverInfo();
+    if (!sel) {
+        badge.style.display = 'none';
+        badge.textContent = '';
+        return;
+    }
+    const label = sel.block.type === 'table'
+        ? (String(sel.block.caption || '').split('.')[0].trim() || 'Tabel')
+        : ((String(sel.block.caption || '').split('.')[0].trim() || 'Gambar') + (sel.slot === 2 ? ' · Panel 2' : ''));
+    badge.style.display = 'inline-block';
+    badge.textContent = `🖼️ Cover Issue aktif: ${label} (otomatis dipasang ke Publication > Issue saat Simpan ke Galley)`;
+}
+
+function toggleBlockCoverSelection(secKey, bIdx, slot = 1) {
+    const target = articleState.sections && articleState.sections[secKey] && articleState.sections[secKey][bIdx];
+    if (!target) return;
+    const normSlot = slot === 2 ? 2 : 1;
+    const wasSelected = !!target.is_cover && (target.type !== 'image' || parseInt(target.cover_slot || 1, 10) === normSlot);
+
+    SECTION_KEYS.forEach(k => {
+        (articleState.sections[k] || []).forEach(b => {
+            if (b && typeof b === 'object') {
+                b.is_cover = false;
+                delete b.cover_slot;
+            }
+        });
+    });
+
+    if (!wasSelected) {
+        target.is_cover = true;
+        target.cover_slot = normSlot;
+        showToast(
+            target.type === 'table'
+                ? '🖼️ Tabel dipilih sebagai Cover Image Issue (standar PLOS/Frontiers: tabel 3-garis bersih tanpa caption/footnote; Alt Text terisi otomatis).'
+                : `🖼️ Gambar${normSlot === 2 ? ' 2' : ''} dipilih sebagai Cover Image Issue (otomatis menimpa Cover Image di OJS saat klik Simpan ke Galley).`,
+            'success'
+        );
+    } else {
+        showToast('Pilihan Cover Image dibatalkan untuk blok ini.', 'info');
+    }
+
+    renderBodySectionsEditor({ sec: secKey, idx: bIdx });
+    markArticleHistoryDirty();
+}
+
+function computeTableCoverSignatureJs(blk) {
+    return JSON.stringify({ rows: blk.rows || [], aligns: blk.col_alignments || [] });
+}
+
+function wrapCanvasTextLines(ctx, text, maxWidth) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [''];
+    const words = clean.split(' ');
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+        const trial = cur ? (cur + ' ' + w) : w;
+        if (cur && ctx.measureText(trial).width > maxWidth) {
+            lines.push(cur);
+            cur = w;
+        } else {
+            cur = trial;
+        }
+    }
+    if (cur) lines.push(cur);
+    return lines.slice(0, 4);
+}
+
+/**
+ * Render a clean 300-DPI-equivalent RGB 3-line scientific table canvas
+ * strictly without caption or footnote (PLOS / Frontiers international standard).
+ */
+function renderCleanTableToCanvas(blk) {
+    const rawRows = Array.isArray(blk && blk.rows) ? blk.rows : [];
+    if (!rawRows.length) return null;
+
+    const maxRows = 14;
+    const truncated = rawRows.length > maxRows;
+    const rows = rawRows.slice(0, maxRows).map(r => (Array.isArray(r) ? r.slice() : []));
+
+    let totalCols = 0;
+    rows.forEach(r => {
+        let sum = 0;
+        r.forEach(c => { sum += Math.max(1, parseInt((c && c.colspan) || 1, 10)); });
+        if (sum > totalCols) totalCols = sum;
+    });
+    if (totalCols <= 0) return null;
+
+    if (truncated) {
+        const dots = [];
+        for (let ci = 0; ci < totalCols; ci++) {
+            dots.push({ text: '...', colspan: 1, header: false, align: ci === 0 ? 'left' : 'center', row_type: 'data' });
+        }
+        rows.push(dots);
+    }
+
+    const canvasW = 1600;
+    const outerPad = 44;
+    const tableW = canvasW - outerPad * 2;
+    const cellPadX = 18;
+    const cellPadY = 14;
+    const lineH = 30;
+    const fontFamily = '"Plus Jakarta Sans", "Inter", "Segoe UI", Arial, sans-serif';
+    const fontRegular = `400 21px ${fontFamily}`;
+    const fontBold = `700 21px ${fontFamily}`;
+
+    const colWidths = [];
+    if (totalCols === 1) {
+        colWidths.push(tableW);
+    } else {
+        const stubShare = totalCols >= 5 ? 0.30 : (totalCols === 4 ? 0.34 : 0.38);
+        const stubW = Math.round(tableW * stubShare);
+        const remW = tableW - stubW;
+        const otherW = Math.floor(remW / (totalCols - 1));
+        colWidths.push(stubW + (remW - otherW * (totalCols - 1)));
+        for (let ci = 1; ci < totalCols; ci++) colWidths.push(otherW);
+    }
+
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    const colAligns = Array.isArray(blk.col_alignments) ? blk.col_alignments : [];
+
+    const measured = [];
+    let tableH = 0;
+    rows.forEach((r, rIdx) => {
+        if (!r.length) return;
+        const first = r[0] || {};
+        const rowType = first.row_type || ((rIdx === 0 || first.header) ? 'header' : 'data');
+        const isHeader = rowType === 'header';
+        const isBoldRow = isHeader || rowType === 'group' || rowType === 'total';
+        let colCursor = 0;
+        let maxLines = 1;
+        const cells = [];
+
+        r.forEach(c => {
+            if (!c) return;
+            const csRaw = Math.max(1, parseInt(c.colspan || 1, 10));
+            if (c.vmerge === 'continue') {
+                colCursor += csRaw;
+                return;
+            }
+            const cs = Math.max(1, Math.min(totalCols - colCursor, csRaw));
+            let spanW = 0;
+            for (let k = 0; k < cs; k++) spanW += colWidths[colCursor + k] || 120;
+            const indent = (colCursor === 0 && rowType === 'subitem') ? 22 : 0;
+            const availW = Math.max(40, spanW - cellPadX * 2 - indent);
+            const bold = isBoldRow || !!c.header;
+            mCtx.font = bold ? fontBold : fontRegular;
+            const lines = wrapCanvasTextLines(mCtx, c.text || '', availW);
+            if (lines.length > maxLines) maxLines = lines.length;
+            let align = c.align || colAligns[colCursor] || (colCursor === 0 ? 'left' : 'center');
+            if (isHeader && cs > 1) align = 'center';
+            cells.push({ col: colCursor, width: spanW, indent, lines, align, bold });
+            colCursor += cs;
+        });
+
+        const rowH = maxLines * lineH + cellPadY * 2;
+        measured.push({ rowType, isHeader, height: rowH, cells });
+        tableH += rowH;
+    });
+
+    if (!measured.length) return null;
+
+    const canvasH = Math.max(220, tableH + outerPad * 2);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvasW;
+    canvas.height = canvasH;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    const colX = [];
+    let accX = outerPad;
+    for (let ci = 0; ci < totalCols; ci++) {
+        colX.push(accX);
+        accX += colWidths[ci];
+    }
+
+    let y = outerPad;
+    let lastHeaderBottomY = null;
+    ctx.textBaseline = 'top';
+
+    measured.forEach((mRow, mIdx) => {
+        if (mRow.isHeader) {
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(outerPad, y, tableW, mRow.height);
+            lastHeaderBottomY = y + mRow.height;
+        } else if (mRow.rowType === 'group') {
+            ctx.fillStyle = '#fcfdfe';
+            ctx.fillRect(outerPad, y, tableW, mRow.height);
+        } else if (mRow.rowType === 'total' && mIdx > 0) {
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(outerPad, y, tableW, 1.5);
+        }
+
+        mRow.cells.forEach(cell => {
+            const left = colX[cell.col] || outerPad;
+            const blockTextH = cell.lines.length * lineH;
+            const startY = y + Math.round((mRow.height - blockTextH) / 2) + 4;
+            ctx.font = cell.bold ? fontBold : fontRegular;
+            ctx.fillStyle = '#0f172a';
+
+            cell.lines.forEach((ln, lIdx) => {
+                if (!ln) return;
+                const lw = ctx.measureText(ln).width;
+                let tx = left + cellPadX + cell.indent;
+                if (cell.align === 'center') tx = left + Math.round((cell.width - lw) / 2);
+                else if (cell.align === 'right') tx = left + cell.width - cellPadX - lw;
+                tx = Math.max(left + 6, tx);
+                ctx.fillText(ln, tx, startY + lIdx * lineH);
+            });
+        });
+
+        y += mRow.height;
+    });
+
+    // Three-line open scientific rules (no vertical lines, no caption, no footnote)
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(outerPad, outerPad, tableW, 3);
+    if (lastHeaderBottomY !== null) {
+        ctx.fillRect(outerPad, lastHeaderBottomY - 2, tableW, 2);
+    }
+    ctx.fillRect(outerPad, y - 3, tableW, 3);
+
+    return canvas;
+}
+
+function previewTableCoverImage(secKey, bIdx) {
+    const blk = articleState.sections && articleState.sections[secKey] && articleState.sections[secKey][bIdx];
+    const box = document.getElementById(`tableCoverPreview_${secKey}_${bIdx}`);
+    if (!blk || !box) return;
+    if (box.style.display === 'block') {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+    }
+    const canvas = renderCleanTableToCanvas(blk);
+    if (!canvas) {
+        showToast('Tabel masih kosong, belum dapat membuat pratinjau Cover Image.', 'error');
+        return;
+    }
+    const dataUrl = canvas.toDataURL('image/png');
+    box.style.display = 'block';
+    box.innerHTML = `
+        <div style="font-size:11.5px;font-weight:600;color:#065f46;margin-bottom:6px;">
+            🌟 Pratinjau Cover Image OJS (Standar PLOS/Frontiers: Tabel 3-Garis Bersih tanpa Caption &amp; Footnote · Alt Text terisi otomatis)
+        </div>
+        <img src="${dataUrl}" alt="Pratinjau Cover Tabel" style="max-width:100%;max-height:320px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;">
+    `;
+}
+
+async function ensureSelectedTableCoverUploaded() {
+    const sel = findSelectedCoverInfo();
+    if (!sel || sel.block.type !== 'table') return;
+    const sig = computeTableCoverSignatureJs(sel.block);
+    if (sel.block.cover_media_key && sel.block._cover_sig_js === sig) return;
+
+    sel.block.cover_media_key = '';
+    try {
+        const canvas = renderCleanTableToCanvas(sel.block);
+        if (!canvas) return;
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) return;
+
+        const file = new File([blob], 'table_cover.png', { type: 'image/png' });
+        const uploaded = await uploadBlockImageFile(file);
+        if (uploaded && uploaded.media_key) {
+            sel.block.cover_media_key = uploaded.media_key;
+            sel.block.cover_hash = '';
+            sel.block._cover_sig_js = sig;
+        }
+    } catch (_e) {
+        // Server-side GD table renderer in CoverImageManager handles fallback seamlessly
+    }
 }
 
 function removeSectionBlock(secKey, bIdx) {
@@ -3276,8 +3595,15 @@ async function loadFullTextDigestPreview() {
 
 async function saveDirectlyToOjsGalley() {
     normalizeAllArticleSpacing(false);
-    showToast('🚀 Menyimpan JATS XML, DOCX, dan References ke OJS 3.5...', 'info');
+    const hasCover = !!findSelectedCoverInfo();
+    showToast(
+        hasCover
+            ? '🚀 Menyimpan JATS XML, DOCX, References, & Cover Image Issue ke OJS 3.5...'
+            : '🚀 Menyimpan JATS XML, DOCX, dan References ke OJS 3.5...',
+        'info'
+    );
     try {
+        await ensureSelectedTableCoverUploaded();
         const fd = await buildArticleFormData({ syncReferences: '1' });
         const res = await fetch(BASE_URL + '/saveToGalley', { method: 'POST', body: fd, credentials: 'same-origin' });
         const data = await res.json();

@@ -26,7 +26,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: dom, xml, zip, curl, mbstring, zlib
+          extensions: dom, xml, zip, curl, mbstring, zlib, gd
           coverage: none
 
       - name: Check for forbidden files, BOM, and hardcoded secrets

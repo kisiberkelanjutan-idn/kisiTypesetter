@@ -21,6 +21,7 @@ use PKP\submissionFile\SubmissionFile;
 require_once __DIR__ . '/VancouverFormatter.php';
 require_once __DIR__ . '/MediaStore.php';
 require_once __DIR__ . '/ArticleStateStore.php';
+require_once __DIR__ . '/CoverImageManager.php';
 
 class KisiTypesetterHandler extends Handler
 {
@@ -1187,6 +1188,25 @@ class KisiTypesetterHandler extends Handler
                 }
             }
             $this->syncMissingPublicationAbstracts($publication, $articleData);
+
+            // 4. Attach selected Figure or Table as OJS Publication > Issue Cover Image (strictly when chosen in Studio; always overwrites)
+            $coverSpec = CoverImageManager::extractSelectedCoverSpec($articleData);
+            if ($coverSpec !== null) {
+                $coverAsset = CoverImageManager::buildCoverPngBinary($coverSpec);
+                if ($coverAsset !== null) {
+                    $coverRes = CoverImageManager::applyToOjsPublication(
+                        $submission,
+                        $publication,
+                        $context,
+                        $request->getUser(),
+                        $coverAsset
+                    );
+                    if (!empty($coverRes['ok'])) {
+                        $createdItems[] = 'Cover Image Issue (' . ($coverAsset['source_label'] ?? 'Visual') . ')';
+                    }
+                }
+            }
+
             $savedMeta = $this->persistArticleHistory($request, $articleData, 'save_to_galley');
 
             echo json_encode([
