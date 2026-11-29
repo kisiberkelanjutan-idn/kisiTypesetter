@@ -1244,7 +1244,7 @@ assertTrue(
 
 $vol2AuditData = $vol2No1Data;
 $vol2AuditData['sdgs_id'] = 'Penelitian ini melakukan analisa terhadap capaian TPB Tujuan 3.';
-$vol2AuditData['sdgs_en'] = 'This study analyses maternal health outcomes for SDG 3.';
+$vol2AuditData['sdgs_en'] = 'This study showed a signficant improvement in maternal health for SDG 3.';
 $vol2AuditRes = LanguageAuditor::audit($vol2AuditData, ['body_lang' => 'id']);
 $vol2AuditPaths = array_column($vol2AuditRes['issues'] ?? [], 'field_path');
 assertTrue(
