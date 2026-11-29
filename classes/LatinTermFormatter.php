@@ -22,9 +22,12 @@
  *     Indonesian words in a row ("Kriteria inklusi", "Fungsi hati", "Masa
  *     inkubasi") are sentence text, never a binomial, however Latin they look.
  *  6. resources/lexicon/en_valid_words.txt.gz - English lexicon. English terms
- *     inside Indonesian prose ("quality of life", "self-efficacy") are also
- *     italicized. English-only passages keep their own styling, and words
- *     absorbed into Indonesian (data, total, status) stay roman.
+ *     inside Indonesian article body prose ("quality of life", "self-efficacy")
+ *     are also italicized. The rule applies to the body sections only (INTRO,
+ *     METHODS, RESULTS, DISCUSSION, CONCLUSIONS and their tables/figures):
+ *     abstracts and reference lists are passed `false` so they keep their own
+ *     styling. English-only passages keep their own styling, and words absorbed
+ *     into Indonesian (data, total, status) stay roman.
  *
  * Detection is whole-word and case-insensitive for the curated list; the
  * automatic rules require a capitalized genus and a lowercase epithet.
@@ -123,7 +126,9 @@ class LatinTermFormatter
     /**
      * Enable or disable italic detection for English words. Generators turn it
      * off for English-only articles so their body does not come out entirely
-     * italic, and English abstracts are always processed without it.
+     * italic. The flag only controls the default; passing an explicit
+     * `$withEnglish = false` skips English detection for that text (abstracts,
+     * reference lists, keyword lines).
      */
     public static function setEnglishItalics(bool $enabled): void
     {

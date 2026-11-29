@@ -386,12 +386,12 @@ class DocxGenerator
                     self::clearCellParagraphs($idNoAbsCell, $xpath);
                     if ($sdgsId !== '') {
                         $idNoAbsCell->appendChild(self::createStyledPara($dom, 'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)', ['bold' => true, 'jc' => 'both']));
-                        $idNoAbsCell->appendChild(self::createStyledPara($dom, $sdgsId, ['jc' => 'both', 'latinAuto' => true]));
+                        $idNoAbsCell->appendChild(self::createStyledPara($dom, $sdgsId, ['jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                     }
                     if ($kwId !== '') {
                         $pKwId = self::createStyledPara($dom, '', ['jc' => 'both']);
                         $pKwId->appendChild(self::createRun($dom, 'Kata Kunci', ['bold' => true]));
-                        self::appendLatinRuns($dom, $pKwId, ': ' . $kwId . '.', []);
+                        self::appendLatinRuns($dom, $pKwId, ': ' . $kwId . '.', [], false);
                         $idNoAbsCell->appendChild($pKwId);
                     }
                     $idNoAbsCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
@@ -434,18 +434,18 @@ class DocxGenerator
                 $kwId = rtrim(trim($data['keywords_id'] ?? ''), '.');
 
                 $abIdCell->appendChild(self::createStyledPara($dom, 'Pendahuluan dan Metode', ['bold' => true, 'jc' => 'both']));
-                $abIdCell->appendChild(self::createStyledPara($dom, $pmId, ['jc' => 'both', 'latinAuto' => true]));
+                $abIdCell->appendChild(self::createStyledPara($dom, $pmId, ['jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                 $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
 
                 if ($hasilId !== '') {
                     $abIdCell->appendChild(self::createStyledPara($dom, 'Hasil', ['bold' => true, 'jc' => 'both']));
-                    $abIdCell->appendChild(self::createStyledPara($dom, $hasilId, ['jc' => 'both', 'latinAuto' => true]));
+                    $abIdCell->appendChild(self::createStyledPara($dom, $hasilId, ['jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                     $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
 
                 if ($kesId !== '') {
                     $abIdCell->appendChild(self::createStyledPara($dom, 'Kesimpulan dan Saran', ['bold' => true, 'jc' => 'both']));
-                    $abIdCell->appendChild(self::createStyledPara($dom, $kesId, ['jc' => 'both', 'latinAuto' => true]));
+                    $abIdCell->appendChild(self::createStyledPara($dom, $kesId, ['jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                     $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
 
@@ -483,7 +483,7 @@ class DocxGenerator
                         'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)',
                         ['bold' => true]
                     ));
-                    $sdgsCell->appendChild(self::createStyledPara($dom, $sdgsId, ['jc' => 'both', 'latinAuto' => true]));
+                    $sdgsCell->appendChild(self::createStyledPara($dom, $sdgsId, ['jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                     $sdgsCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
                 $tbl->insertBefore($sdgsRow, $abEnRow);
@@ -1542,7 +1542,9 @@ class DocxGenerator
         if (!empty($opts['latinAuto'])) {
             $runOpts = $opts;
             unset($runOpts['latinAuto']);
-            self::appendLatinRuns($dom, $p, $text, $runOpts);
+            $withEnglish = array_key_exists('englishAuto', $opts) ? (bool) $opts['englishAuto'] : null;
+            unset($runOpts['englishAuto']);
+            self::appendLatinRuns($dom, $p, $text, $runOpts, $withEnglish);
         } elseif ($text !== '') {
             $p->appendChild(self::createRun($dom, $text, $opts));
         }
@@ -1552,8 +1554,10 @@ class DocxGenerator
     /**
      * Append text as one or more runs, switching known Latin terms to italic.
      * Runs that are already italic (English abstract, italic labels) stay untouched.
+     * English-term detection is skipped when $withEnglish is false, which the
+     * abstract and keyword cells use so the rule stays inside the body sections.
      */
-    private static function appendLatinRuns(DOMDocument $dom, DOMElement $parent, string $text, array $opts = []): void
+    private static function appendLatinRuns(DOMDocument $dom, DOMElement $parent, string $text, array $opts = [], ?bool $withEnglish = null): void
     {
         if ($text === '') {
             return;
@@ -1562,7 +1566,7 @@ class DocxGenerator
             $parent->appendChild(self::createRun($dom, $text, $opts));
             return;
         }
-        foreach (LatinTermFormatter::split($text) as $segment) {
+        foreach (LatinTermFormatter::split($text, $withEnglish) as $segment) {
             $runOpts = $opts;
             if ($segment['italic']) {
                 $runOpts['italic'] = true;

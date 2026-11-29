@@ -371,7 +371,9 @@ class JatsXmlGenerator
                     }
                     $sec = $dom->createElement('sec');
                     $sec->appendChild($dom->createElement('title', $secTitle));
-                    $sec->appendChild(self::createProseParagraph($dom, $secBody));
+                    // The abstract keeps Latin/binomial italics only: English-term
+                    // detection is scoped to the article body sections.
+                    $sec->appendChild(self::createProseParagraph($dom, $secBody, false));
                     $absId->appendChild($sec);
                 }
                 $sdgsId = trim((string) ($data['sdgs_id'] ?? ''));
@@ -379,7 +381,7 @@ class JatsXmlGenerator
                     $secSdg = $dom->createElement('sec');
                     $secSdg->setAttribute('content-type', 'sdgs');
                     $secSdg->appendChild($dom->createElement('title', 'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)'));
-                    $secSdg->appendChild(self::createProseParagraph($dom, $sdgsId));
+                    $secSdg->appendChild(self::createProseParagraph($dom, $sdgsId, false));
                     $absId->appendChild($secSdg);
                 }
                 $am->appendChild($absId);

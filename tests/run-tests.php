@@ -1492,6 +1492,90 @@ assertTrue(
     'JATS XML keeps the English abstract free of English-term italics'
 );
 
+$latinScopeArticle = $articleFull;
+$latinScopeArticle['abstract_id'] = [
+    'pendahuluan_metode' => 'Kualitas hidup dinilai dengan quality of life dan in vitro.',
+    'hasil' => '',
+    'kesimpulan_saran' => '',
+];
+$latinScopeArticle['sections']['pendahuluan'] = [[
+    'type' => 'paragraph',
+    'text' => 'Kadar diukur in vitro pada Escherichia coli.',
+]];
+$latinScopeArticle['referensi'] = ['Smith J. Quality of life after therapy in vitro. J Med. 2024;1(1):1-5.'];
+$latinScopeJats = JatsXmlGenerator::generate($latinScopeArticle);
+
+$latinAbsStart = strpos($latinScopeJats, '<abstract xml:lang="id">');
+$latinAbsEnd = $latinAbsStart !== false ? strpos($latinScopeJats, '</abstract>', $latinAbsStart) : false;
+$latinAbsXml = ($latinAbsStart !== false && $latinAbsEnd !== false)
+    ? substr($latinScopeJats, $latinAbsStart, $latinAbsEnd - $latinAbsStart)
+    : '';
+assertTrue(
+    $latinAbsXml !== ''
+        && strpos($latinAbsXml, 'quality of life') !== false
+        && strpos($latinAbsXml, '<italic>quality of life</italic>') === false
+        && strpos($latinAbsXml, '<italic>in vitro</italic>') !== false,
+    'JATS XML keeps Latin italics but skips English-term italics in the Indonesian abstract'
+);
+assertTrue(
+    strpos($latinScopeJats, '<italic>quality of life</italic>') === false,
+    'JATS XML does not italicize English terms outside the article body'
+);
+
+$latinRefStart = strpos($latinScopeJats, '<ref-list>');
+$latinRefEnd = $latinRefStart !== false ? strpos($latinScopeJats, '</ref-list>', $latinRefStart) : false;
+$latinRefXml = ($latinRefStart !== false && $latinRefEnd !== false)
+    ? substr($latinScopeJats, $latinRefStart, $latinRefEnd - $latinRefStart)
+    : '';
+assertTrue(
+    $latinRefXml !== ''
+        && strpos($latinRefXml, 'Quality of life') !== false
+        && strpos($latinRefXml, '<italic>') === false,
+    'JATS XML leaves SUMBER PUSTAKA free of term italics'
+);
+assertTrue(
+    strpos($latinScopeJats, '<italic>Escherichia coli</italic>') !== false,
+    'JATS XML still italicizes Latin terms inside the article body'
+);
+
+$tmpLatinScopeDocx = tempnam(sys_get_temp_dir(), 'kisi_latin_scope_') . '.docx';
+$latinScopeDocxOk = DocxGenerator::generate($latinScopeArticle, $masterDocx, $tmpLatinScopeDocx);
+$latinScopeDocxXml = '';
+if ($latinScopeDocxOk && class_exists('ZipArchive')) {
+    $latinScopeZip = new ZipArchive();
+    if ($latinScopeZip->open($tmpLatinScopeDocx) === true) {
+        $latinScopeDocxXml = (string) $latinScopeZip->getFromName('word/document.xml');
+        $latinScopeZip->close();
+    }
+}
+$latinScopeRomanEnglish = false;
+$latinScopeItalicEnglish = false;
+$latinScopeItalicLatin = false;
+if ($latinScopeDocxXml !== '' && preg_match_all('#<w:r>(.*?)</w:r>#s', $latinScopeDocxXml, $latinScopeRunMatches)) {
+    foreach ($latinScopeRunMatches[1] as $latinScopeRunXml) {
+        $runIsItalic = strpos($latinScopeRunXml, '<w:i/>') !== false;
+        if (strpos($latinScopeRunXml, 'quality of life') !== false) {
+            if ($runIsItalic) {
+                $latinScopeItalicEnglish = true;
+            } else {
+                $latinScopeRomanEnglish = true;
+            }
+        }
+        if ($runIsItalic && strpos($latinScopeRunXml, 'in vitro') !== false) {
+            $latinScopeItalicLatin = true;
+        }
+    }
+}
+@unlink($tmpLatinScopeDocx);
+assertTrue(
+    $latinScopeDocxOk && $latinScopeRomanEnglish && !$latinScopeItalicEnglish,
+    'DOCX leaves English terms in the Indonesian abstract roman'
+);
+assertTrue(
+    $latinScopeDocxOk && $latinScopeItalicLatin,
+    'DOCX keeps Latin term italics in the Indonesian abstract'
+);
+
 $latinEnOnlyArticle = $articleFull;
 $latinEnOnlyArticle['form_mode'] = 'en';
 $latinEnOnlyArticle['sections']['pendahuluan'] = [[
