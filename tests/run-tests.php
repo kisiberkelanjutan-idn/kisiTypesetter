@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 $root = dirname(__DIR__);
 require_once $root . '/classes/HealthTableFormatter.php';
+require_once $root . '/classes/LatinTermFormatter.php';
 require_once $root . '/classes/LanguageAuditor.php';
 require_once $root . '/classes/VancouverFormatter.php';
 require_once $root . '/classes/ArticleStateStore.php';
@@ -28,6 +29,7 @@ use APP\plugins\generic\kisiTypesetter\classes\GeminiRestructurer;
 use APP\plugins\generic\kisiTypesetter\classes\HealthTableFormatter;
 use APP\plugins\generic\kisiTypesetter\classes\JatsHtmlRenderer;
 use APP\plugins\generic\kisiTypesetter\classes\JatsXmlGenerator;
+use APP\plugins\generic\kisiTypesetter\classes\LatinTermFormatter;
 use APP\plugins\generic\kisiTypesetter\classes\LanguageAuditor;
 use APP\plugins\generic\kisiTypesetter\classes\VancouverFormatter;
 
@@ -1347,6 +1349,52 @@ assertTrue(
         && strpos($studioLatestSrc, 'renderCleanTableToCanvas') !== false,
     'Handler and Studio UI wire manual Cover Image selection, Canvas 3-line table rendering, and OJS Publication overwrite'
 );
+
+// 13. Automatic Latin term italicization (DOCX, JATS, HTML)
+$latinRuns = LatinTermFormatter::split('Uji in vitro dan in vivo pada Staphylococcus aureus serta E. coli.');
+$latinJoined = '';
+$latinItalic = [];
+foreach ($latinRuns as $latinSeg) {
+    $latinJoined .= $latinSeg['text'];
+    if ($latinSeg['italic']) {
+        $latinItalic[] = $latinSeg['text'];
+    }
+}
+assertTrue($latinJoined === 'Uji in vitro dan in vivo pada Staphylococcus aureus serta E. coli.', 'LatinTermFormatter preserves the original text unchanged');
+assertTrue($latinItalic === ['in vitro', 'in vivo', 'Staphylococcus aureus', 'E. coli'], 'LatinTermFormatter italicizes only Latin phrases and binomial names');
+
+$latinNegative = LatinTermFormatter::split('Data invitro tetap tegak dan statusnya jelas.');
+$latinNegativeItalic = array_values(array_filter(array_map(
+    static fn ($r) => $r['italic'] ? $r['text'] : '',
+    $latinNegative
+)));
+assertTrue($latinNegativeItalic === [], 'LatinTermFormatter ignores look-alike words (invitro, data)');
+
+$latinArticle = $articleFull;
+$latinArticle['sections']['pendahuluan'] = [[
+    'type' => 'paragraph',
+    'text' => 'Kadar TNF-α diukur in vitro pada Escherichia coli.',
+]];
+$latinJats = JatsXmlGenerator::generate($latinArticle);
+assertTrue(strpos($latinJats, '<italic>in vitro</italic>') !== false, 'JATS XML italicizes Latin phrases automatically');
+assertTrue(strpos($latinJats, '<italic>Escherichia coli</italic>') !== false, 'JATS XML italicizes binomial names automatically');
+assertTrue(strpos(JatsHtmlRenderer::renderFullTextHtml($latinJats), '<em>in vitro</em>') !== false, 'Full-text HTML digest keeps Latin terms italic (<em>)');
+
+$tmpLatinDocx = tempnam(sys_get_temp_dir(), 'kisi_latin_') . '.docx';
+$latinDocxOk = DocxGenerator::generate($latinArticle, $masterDocx, $tmpLatinDocx);
+$latinDocxXml = '';
+if ($latinDocxOk && class_exists('ZipArchive')) {
+    $latinZip = new ZipArchive();
+    if ($latinZip->open($tmpLatinDocx) === true) {
+        $latinDocxXml = (string) $latinZip->getFromName('word/document.xml');
+        $latinZip->close();
+    }
+}
+assertTrue(
+    $latinDocxOk && preg_match('#<w:r><w:rPr>(?:(?!</w:rPr>).)*<w:i/>(?:(?!</w:rPr>).)*</w:rPr><w:t[^>]*>in vitro</w:t></w:r>#s', $latinDocxXml) === 1,
+    'DOCX italicizes Latin phrases automatically'
+);
+@unlink($tmpLatinDocx);
 
 if ($failures > 0) {
     fwrite(STDERR, "\nTotal test failures: {$failures}\n");

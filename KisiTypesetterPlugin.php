@@ -83,6 +83,7 @@ class KisiTypesetterPlugin extends GenericPlugin
     protected function loadPluginClasses(): void
     {
         require_once($this->getPluginPath() . '/classes/HealthTableFormatter.php');
+        require_once($this->getPluginPath() . '/classes/LatinTermFormatter.php');
         require_once($this->getPluginPath() . '/classes/LanguageAuditor.php');
         require_once($this->getPluginPath() . '/classes/VancouverFormatter.php');
         require_once($this->getPluginPath() . '/classes/MediaStore.php');

@@ -10,6 +10,7 @@ namespace APP\plugins\generic\kisiTypesetter\classes;
 
 require_once __DIR__ . '/DocxParser.php';
 require_once __DIR__ . '/HealthTableFormatter.php';
+require_once __DIR__ . '/LatinTermFormatter.php';
 require_once __DIR__ . '/LanguageAuditor.php';
 require_once __DIR__ . '/VancouverFormatter.php';
 
@@ -381,12 +382,12 @@ class DocxGenerator
                     self::clearCellParagraphs($idNoAbsCell, $xpath);
                     if ($sdgsId !== '') {
                         $idNoAbsCell->appendChild(self::createStyledPara($dom, 'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)', ['bold' => true, 'jc' => 'both']));
-                        $idNoAbsCell->appendChild(self::createStyledPara($dom, $sdgsId, ['jc' => 'both']));
+                        $idNoAbsCell->appendChild(self::createStyledPara($dom, $sdgsId, ['jc' => 'both', 'latinAuto' => true]));
                     }
                     if ($kwId !== '') {
                         $pKwId = self::createStyledPara($dom, '', ['jc' => 'both']);
                         $pKwId->appendChild(self::createRun($dom, 'Kata Kunci', ['bold' => true]));
-                        $pKwId->appendChild(self::createRun($dom, ': ' . $kwId . '.', []));
+                        self::appendLatinRuns($dom, $pKwId, ': ' . $kwId . '.', []);
                         $idNoAbsCell->appendChild($pKwId);
                     }
                     $idNoAbsCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
@@ -429,25 +430,25 @@ class DocxGenerator
                 $kwId = rtrim(trim($data['keywords_id'] ?? ''), '.');
 
                 $abIdCell->appendChild(self::createStyledPara($dom, 'Pendahuluan dan Metode', ['bold' => true, 'jc' => 'both']));
-                $abIdCell->appendChild(self::createStyledPara($dom, $pmId, ['jc' => 'both']));
+                $abIdCell->appendChild(self::createStyledPara($dom, $pmId, ['jc' => 'both', 'latinAuto' => true]));
                 $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
 
                 if ($hasilId !== '') {
                     $abIdCell->appendChild(self::createStyledPara($dom, 'Hasil', ['bold' => true, 'jc' => 'both']));
-                    $abIdCell->appendChild(self::createStyledPara($dom, $hasilId, ['jc' => 'both']));
+                    $abIdCell->appendChild(self::createStyledPara($dom, $hasilId, ['jc' => 'both', 'latinAuto' => true]));
                     $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
 
                 if ($kesId !== '') {
                     $abIdCell->appendChild(self::createStyledPara($dom, 'Kesimpulan dan Saran', ['bold' => true, 'jc' => 'both']));
-                    $abIdCell->appendChild(self::createStyledPara($dom, $kesId, ['jc' => 'both']));
+                    $abIdCell->appendChild(self::createStyledPara($dom, $kesId, ['jc' => 'both', 'latinAuto' => true]));
                     $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
 
                 if ($kwId !== '') {
                     $pKwId = self::createStyledPara($dom, '', ['jc' => 'both']);
                     $pKwId->appendChild(self::createRun($dom, 'Kata Kunci', ['bold' => true]));
-                    $pKwId->appendChild(self::createRun($dom, ': ' . $kwId . '.', []));
+                    self::appendLatinRuns($dom, $pKwId, ': ' . $kwId . '.', []);
                     $abIdCell->appendChild($pKwId);
                     $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
@@ -478,7 +479,7 @@ class DocxGenerator
                         'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)',
                         ['bold' => true]
                     ));
-                    $sdgsCell->appendChild(self::createStyledPara($dom, $sdgsId, ['jc' => 'both']));
+                    $sdgsCell->appendChild(self::createStyledPara($dom, $sdgsId, ['jc' => 'both', 'latinAuto' => true]));
                     $sdgsCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
                 $tbl->insertBefore($sdgsRow, $abEnRow);
@@ -1045,7 +1046,7 @@ class DocxGenerator
         $p->appendChild(self::createRun($dom, $labelStr . ' ', ['bold' => true, 'sz' => '20', 'noFont' => true]));
         $titleStr = rtrim($titleStr, '.');
         if ($titleStr !== '') {
-            $p->appendChild(self::createRun($dom, $titleStr, ['sz' => '20', 'noFont' => true]));
+            self::appendLatinRuns($dom, $p, $titleStr, ['sz' => '20', 'noFont' => true]);
         }
         return $p;
     }
@@ -1091,9 +1092,7 @@ class DocxGenerator
 
         $p->appendChild($pPr);
 
-        $r = $dom->createElementNS(self::NS_W, 'w:r');
-        $r->appendChild(self::createTextElement($dom, $text, true));
-        $p->appendChild($r);
+        self::appendLatinRuns($dom, $p, $text);
         return $p;
     }
 
@@ -1142,7 +1141,7 @@ class DocxGenerator
         if (preg_match('/^((?:Tabel|Table)\s+\d+[\.\:]?)\s*(.*)$/iu', $caption, $m)) {
             $p->appendChild(self::createRun($dom, rtrim($m[1], '.:') . '. ', ['bold' => true, 'sz' => '20', 'noFont' => true]));
             if (trim($m[2]) !== '') {
-                $p->appendChild(self::createRun($dom, rtrim(trim($m[2]), '.'), ['bold' => false, 'sz' => '20', 'noFont' => true]));
+                self::appendLatinRuns($dom, $p, rtrim(trim($m[2]), '.'), ['bold' => false, 'sz' => '20', 'noFont' => true]);
             }
         } else {
             $p->appendChild(self::createRun($dom, $caption, ['bold' => true, 'sz' => '20', 'noFont' => true]));
@@ -1169,7 +1168,7 @@ class DocxGenerator
         $pPr->appendChild($jc);
         $p->appendChild($pPr);
 
-        foreach (HealthTableFormatter::splitStatisticalInlineRuns($footnote) as $seg) {
+        foreach (LatinTermFormatter::expandRuns(HealthTableFormatter::splitStatisticalInlineRuns($footnote)) as $seg) {
             $p->appendChild(self::createRun($dom, $seg['text'], [
                 'italic' => $seg['italic'],
                 'superscript' => $seg['sup'],
@@ -1372,7 +1371,7 @@ class DocxGenerator
                 $isBold = $isHeaderRow || ($rowType === 'group') || ($rowType === 'total');
                 $cellText = (string) ($cell['text'] ?? '');
                 if ($cellText !== '') {
-                    foreach (HealthTableFormatter::splitStatisticalInlineRuns($cellText) as $seg) {
+                    foreach (LatinTermFormatter::expandRuns(HealthTableFormatter::splitStatisticalInlineRuns($cellText)) as $seg) {
                         $p->appendChild(self::createRun($dom, $seg['text'], [
                             'bold' => $isBold,
                             'italic' => $seg['italic'],
@@ -1536,10 +1535,36 @@ class DocxGenerator
 
         $p->appendChild($pPr);
 
-        if ($text !== '') {
+        if (!empty($opts['latinAuto'])) {
+            $runOpts = $opts;
+            unset($runOpts['latinAuto']);
+            self::appendLatinRuns($dom, $p, $text, $runOpts);
+        } elseif ($text !== '') {
             $p->appendChild(self::createRun($dom, $text, $opts));
         }
         return $p;
+    }
+
+    /**
+     * Append text as one or more runs, switching known Latin terms to italic.
+     * Runs that are already italic (English abstract, italic labels) stay untouched.
+     */
+    private static function appendLatinRuns(DOMDocument $dom, DOMElement $parent, string $text, array $opts = []): void
+    {
+        if ($text === '') {
+            return;
+        }
+        if (!empty($opts['italic'])) {
+            $parent->appendChild(self::createRun($dom, $text, $opts));
+            return;
+        }
+        foreach (LatinTermFormatter::split($text) as $segment) {
+            $runOpts = $opts;
+            if ($segment['italic']) {
+                $runOpts['italic'] = true;
+            }
+            $parent->appendChild(self::createRun($dom, $segment['text'], $runOpts));
+        }
     }
 
     /**

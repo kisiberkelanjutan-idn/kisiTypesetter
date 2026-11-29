@@ -10,6 +10,7 @@
 namespace APP\plugins\generic\kisiTypesetter\classes;
 
 require_once __DIR__ . '/HealthTableFormatter.php';
+require_once __DIR__ . '/LatinTermFormatter.php';
 require_once __DIR__ . '/LanguageAuditor.php';
 require_once __DIR__ . '/VancouverFormatter.php';
 
@@ -369,7 +370,7 @@ class JatsXmlGenerator
                     }
                     $sec = $dom->createElement('sec');
                     $sec->appendChild($dom->createElement('title', $secTitle));
-                    $sec->appendChild($dom->createElement('p', $secBody));
+                    $sec->appendChild(self::createProseParagraph($dom, $secBody));
                     $absId->appendChild($sec);
                 }
                 $sdgsId = trim((string) ($data['sdgs_id'] ?? ''));
@@ -377,7 +378,7 @@ class JatsXmlGenerator
                     $secSdg = $dom->createElement('sec');
                     $secSdg->setAttribute('content-type', 'sdgs');
                     $secSdg->appendChild($dom->createElement('title', 'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)'));
-                    $secSdg->appendChild($dom->createElement('p', $sdgsId));
+                    $secSdg->appendChild(self::createProseParagraph($dom, $sdgsId));
                     $absId->appendChild($secSdg);
                 }
                 $am->appendChild($absId);
@@ -399,7 +400,7 @@ class JatsXmlGenerator
                     }
                     $sec = $dom->createElement('sec');
                     $sec->appendChild($dom->createElement('title', $secTitle));
-                    $sec->appendChild($dom->createElement('p', $secBody));
+                    $sec->appendChild(self::createProseParagraph($dom, $secBody));
                     $absEn->appendChild($sec);
                 }
                 $sdgsEn = trim((string) ($data['sdgs_en'] ?? ''));
@@ -407,7 +408,7 @@ class JatsXmlGenerator
                     $secSdgEn = $dom->createElement('sec');
                     $secSdgEn->setAttribute('content-type', 'sdgs');
                     $secSdgEn->appendChild($dom->createElement('title', 'Contribution to Sustainable Development Goals (SDGs)'));
-                    $secSdgEn->appendChild($dom->createElement('p', $sdgsEn));
+                    $secSdgEn->appendChild(self::createProseParagraph($dom, $sdgsEn));
                     $absEn->appendChild($secSdgEn);
                 }
                 $am->appendChild($absEn);
@@ -620,7 +621,9 @@ class JatsXmlGenerator
 
         $tw->appendChild($dom->createElement('label', $labelStr));
         $cap = $dom->createElement('caption');
-        $cap->appendChild($dom->createElement('title', $titleStr !== '' ? $titleStr : $labelStr));
+        $capTitle = $dom->createElement('title');
+        self::appendProse($dom, $capTitle, $titleStr !== '' ? $titleStr : $labelStr);
+        $cap->appendChild($capTitle);
         $tw->appendChild($cap);
 
         $table = $dom->createElement('table');
@@ -762,7 +765,9 @@ class JatsXmlGenerator
 
         if ($titleStr !== '') {
             $captionEl = $dom->createElement('caption');
-            $captionEl->appendChild($dom->createElement('title', $titleStr));
+            $captionTitle = $dom->createElement('title');
+            self::appendProse($dom, $captionTitle, $titleStr);
+            $captionEl->appendChild($captionTitle);
             $fig->appendChild($captionEl);
         }
 
@@ -789,12 +794,42 @@ class JatsXmlGenerator
         return $fig;
     }
 
+    /**
+     * Append prose while turning detected Latin terms and binomial names into JATS <italic>.
+     * Text is always appended as text nodes so entities (&amp;, &lt;) are escaped correctly.
+     */
+    private static function appendProse(DOMDocument $dom, DOMElement $parent, string $text): void
+    {
+        if ($text === '') {
+            return;
+        }
+        foreach (LatinTermFormatter::split($text) as $segment) {
+            if ($segment['italic']) {
+                $italicEl = $dom->createElement('italic');
+                $italicEl->appendChild($dom->createTextNode($segment['text']));
+                $parent->appendChild($italicEl);
+            } else {
+                $parent->appendChild($dom->createTextNode($segment['text']));
+            }
+        }
+    }
+
+    /**
+     * Create a <p> element with Latin terms already italicized.
+     */
+    private static function createProseParagraph(DOMDocument $dom, string $text): DOMElement
+    {
+        $p = $dom->createElement('p');
+        self::appendProse($dom, $p, $text);
+        return $p;
+    }
+
     private static function appendStatisticalFormattedText(DOMDocument $dom, DOMElement $parent, string $text): void
     {
         if ($text === '') {
             return;
         }
-        foreach (HealthTableFormatter::splitStatisticalInlineRuns($text) as $seg) {
+        foreach (LatinTermFormatter::expandRuns(HealthTableFormatter::splitStatisticalInlineRuns($text)) as $seg) {
             if ($seg['sup']) {
                 $parent->appendChild($dom->createElement('sup', $seg['text']));
             } elseif ($seg['italic']) {
@@ -886,13 +921,13 @@ class JatsXmlGenerator
     private static function appendTextWithVancouverXrefs(DOMDocument $dom, DOMElement $pEl, string $text, int $maxRefCount): void
     {
         if ($maxRefCount <= 0) {
-            $pEl->appendChild($dom->createTextNode($text));
+            self::appendProse($dom, $pEl, $text);
             return;
         }
 
         $matches = VancouverFormatter::extractInTextCitationMatches($text);
         if (empty($matches)) {
-            $pEl->appendChild($dom->createTextNode($text));
+            self::appendProse($dom, $pEl, $text);
             return;
         }
 
@@ -912,7 +947,7 @@ class JatsXmlGenerator
 
             $offset = $m['offset'];
             if ($offset > $cursor) {
-                $pEl->appendChild($dom->createTextNode(substr($text, $cursor, $offset - $cursor)));
+                self::appendProse($dom, $pEl, substr($text, $cursor, $offset - $cursor));
             }
 
             $pEl->appendChild($dom->createTextNode($m['open']));
@@ -927,7 +962,7 @@ class JatsXmlGenerator
                         $xref->setAttribute('rid', 'B' . (int) $trimmed);
                         $pEl->appendChild($xref);
                     } else {
-                        $pEl->appendChild($dom->createTextNode($part));
+                        self::appendProse($dom, $pEl, $part);
                     }
                 }
             }
@@ -936,7 +971,7 @@ class JatsXmlGenerator
         }
 
         if ($cursor < strlen($text)) {
-            $pEl->appendChild($dom->createTextNode(substr($text, $cursor)));
+            self::appendProse($dom, $pEl, substr($text, $cursor));
         }
     }
 

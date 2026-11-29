@@ -1,0 +1,144 @@
+# Latin expressions and binomial nomenclature that AMA Manual of Style (11th ed.),
+# ICMJE and Vancouver require in italics. One term per line.
+# "#" starts a comment. Matching is case-insensitive, whole-word, longest phrase
+# first, and tolerates multiple/odd spaces between words.
+#
+# Abbreviations that biomedical style keeps roman (et al., etc., i.e., e.g., vs.)
+# are intentionally NOT listed here.
+
+# --- Latin phrases used in experimental and clinical writing ---
+in vivo
+in vitro
+in situ
+in silico
+ex vivo
+ex situ
+in utero
+in toto
+in extremis
+in loco
+de novo
+de facto
+de jure
+a priori
+a posteriori
+post hoc
+ad hoc
+ad libitum
+ad interim
+ad infinitum
+per se
+per capita
+per os
+per rectum
+per vaginam
+per nasum
+post mortem
+ante mortem
+ante partum
+intra partum
+post partum
+prima facie
+pro rata
+pro tempore
+status quo
+sensu stricto
+sensu lato
+mutatis mutandis
+inter alia
+ex post facto
+in memoriam
+vide infra
+vide supra
+viva voce
+de minimis
+ceteris paribus
+sui generis
+tabula rasa
+quid pro quo
+in re
+
+# --- Bacterial and fungal binomial names ---
+Staphylococcus aureus
+Staphylococcus epidermidis
+Streptococcus pneumoniae
+Streptococcus pyogenes
+Streptococcus mutans
+Escherichia coli
+Klebsiella pneumoniae
+Klebsiella oxytoca
+Pseudomonas aeruginosa
+Acinetobacter baumannii
+Enterococcus faecalis
+Enterococcus faecium
+Salmonella typhi
+Salmonella typhimurium
+Shigella dysenteriae
+Vibrio cholerae
+Helicobacter pylori
+Neisseria gonorrhoeae
+Neisseria meningitidis
+Treponema pallidum
+Mycobacterium tuberculosis
+Mycobacterium leprae
+Corynebacterium diphtheriae
+Clostridium tetani
+Clostridium botulinum
+Listeria monocytogenes
+Bacillus subtilis
+Candida albicans
+Candida glabrata
+Cryptococcus neoformans
+Aspergillus fumigatus
+
+# --- Parasite binomial names ---
+Plasmodium falciparum
+Plasmodium vivax
+Plasmodium malariae
+Plasmodium ovale
+Toxoplasma gondii
+Entamoeba histolytica
+Giardia lamblia
+Trichomonas vaginalis
+Ascaris lumbricoides
+Enterobius vermicularis
+Wuchereria bancrofti
+Schistosoma japonicum
+Schistosoma haematobium
+Schistosoma mansoni
+
+# --- Arthropod vectors ---
+Aedes aegypti
+Aedes albopictus
+Anopheles gambiae
+Anopheles maculatus
+Culex quinquefasciatus
+
+# --- Abbreviated binomial forms (Genus initial + species) ---
+E. coli
+S. aureus
+S. epidermidis
+S. pneumoniae
+S. pyogenes
+K. pneumoniae
+P. aeruginosa
+A. baumannii
+E. faecalis
+E. faecium
+S. typhi
+V. cholerae
+H. pylori
+N. gonorrhoeae
+N. meningitidis
+T. pallidum
+M. tuberculosis
+M. leprae
+C. albicans
+P. falciparum
+P. vivax
+T. gondii
+E. histolytica
+G. lamblia
+T. vaginalis
+A. lumbricoides
+A. aegypti
