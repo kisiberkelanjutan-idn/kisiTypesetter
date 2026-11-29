@@ -38,6 +38,10 @@ class DocxGenerator
 
         $data = LanguageAuditor::normalizeArticleParagraphSpaces($data);
 
+        // English terms are italic inside Indonesian prose; an English-only
+        // article must not come out entirely italic.
+        LatinTermFormatter::setEnglishItalics(!LanguageAuditor::isEnglishOnlyArticle($data));
+
         if (!copy($masterTemplatePath, $outputPath)) {
             return false;
         }

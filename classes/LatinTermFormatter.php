@@ -6,7 +6,7 @@
  * manuals (AMA 11th ed., ICMJE, Vancouver) require in italics, and splits plain
  * text into italic / roman runs for DOCX and JATS output.
  *
- * Detection combines four data sources so new taxa do not need a code change:
+ * Detection combines six data sources so new taxa do not need a code change:
  *  1. resources/lexicon/latin_terms*.txt - curated phrases and binomials. Any
  *     extra latin_terms*.txt file dropped in that folder is merged as well, so a
  *     larger export (e.g. from GBIF, ITIS or Catalogue of Life) can be added
@@ -18,6 +18,13 @@
  *     Later abbreviations ("D. setosum") follow a full binomial in the same text.
  *  4. resources/lexicon/taxon_stopwords.txt - ordinary English/Indonesian words
  *     that look Latin (Data, Table, pada, memiliki, ...) and must stay roman.
+ *  5. resources/lexicon/id_valid_words.txt.gz - Indonesian lexicon. Two ordinary
+ *     Indonesian words in a row ("Kriteria inklusi", "Fungsi hati", "Masa
+ *     inkubasi") are sentence text, never a binomial, however Latin they look.
+ *  6. resources/lexicon/en_valid_words.txt.gz - English lexicon. English terms
+ *     inside Indonesian prose ("quality of life", "self-efficacy") are also
+ *     italicized. English-only passages keep their own styling, and words
+ *     absorbed into Indonesian (data, total, status) stay roman.
  *
  * Detection is whole-word and case-insensitive for the curated list; the
  * automatic rules require a capitalized genus and a lowercase epithet.
@@ -33,6 +40,14 @@ class LatinTermFormatter
     private const LEXICON_GLOB = 'latin_terms*.txt';
     private const GENUS_FILE = 'taxon_genera.txt';
     private const STOPWORD_FILE = 'taxon_stopwords.txt';
+    private const ID_WORDS_FILE = 'id_valid_words.txt.gz';
+    private const EN_WORDS_FILE = 'en_valid_words.txt.gz';
+
+    /** A word token: letters with internal apostrophes and hyphens. */
+    private const WORD_PATTERN = '~[\p{L}][\p{L}\'’\-]*~u';
+
+    /** English function words that glue an italic English phrase together. */
+    private const ENGLISH_FUNCTION_WORDS = 'a an the and or of to in on at by for from with as is are was were be been being it its this that these those not but nor so than then into onto upon over under up';
 
     /** Genus (capitalized) followed by a lowercase specific epithet. */
     private const BINOMIAL_PATTERN = '~(?<![\p{L}\p{N}])([A-Z][a-z]{2,})[\s\x{00A0}]+([a-z]{3,}(?:-[a-z]+)*)(?![\p{L}\p{N}])~u';
@@ -70,12 +85,18 @@ class LatinTermFormatter
     /** @var array<string, bool>|null Lowercased words that must stay roman */
     private static $stopwords = null;
 
+    /** @var array<string, array<string, bool>> Cached dictionary word sets */
+    private static $wordSets = [];
+
+    /** @var bool Whether English words inside Indonesian prose are italicized */
+    private static $englishItalics = true;
+
     /**
      * Split plain text into inline runs.
      *
      * @return array<int, array{text: string, italic: bool}>
      */
-    public static function split(string $text): array
+    public static function split(string $text, ?bool $withEnglish = null): array
     {
         if ($text === '') {
             return [];
@@ -83,7 +104,7 @@ class LatinTermFormatter
 
         $runs = [];
         $cursor = 0;
-        foreach (self::findSpans($text) as $span) {
+        foreach (self::findSpans($text, $withEnglish) as $span) {
             $offset = $span[0];
             $length = $span[1];
             if ($offset > $cursor) {
@@ -97,6 +118,16 @@ class LatinTermFormatter
         }
 
         return $runs !== [] ? $runs : [['text' => $text, 'italic' => false]];
+    }
+
+    /**
+     * Enable or disable italic detection for English words. Generators turn it
+     * off for English-only articles so their body does not come out entirely
+     * italic, and English abstracts are always processed without it.
+     */
+    public static function setEnglishItalics(bool $enabled): void
+    {
+        self::$englishItalics = $enabled;
     }
 
     /**
@@ -152,7 +183,7 @@ class LatinTermFormatter
      *
      * @return array<int, array{0: int, 1: int}> [byte offset, byte length]
      */
-    private static function findSpans(string $text): array
+    private static function findSpans(string $text, ?bool $withEnglish = null): array
     {
         $spans = [];
 
@@ -194,6 +225,10 @@ class LatinTermFormatter
             }
         }
 
+        if ($withEnglish ?? self::$englishItalics) {
+            self::collectEnglishSpans($text, $spans);
+        }
+
         return self::mergeSpans($spans);
     }
 
@@ -214,7 +249,9 @@ class LatinTermFormatter
             }
             if ($words === 3) {
                 $subspecies = (string) $match[3][0];
-                if (!self::looksLatinEpithet($subspecies)) {
+                // "Staphylococcus aureus lalu" is prose: a common Indonesian
+                // word after a binomial ends the name instead of extending it.
+                if (!self::looksLatinEpithet($subspecies) || self::isCommonIndonesianWord($subspecies)) {
                     continue;
                 }
             }
@@ -228,6 +265,11 @@ class LatinTermFormatter
         if (self::isStopword($genus) || self::isStopword($epithet)) {
             return false;
         }
+        // Two ordinary Indonesian words in a row ("Kriteria inklusi", "Fungsi
+        // hati", "Masa inkubasi", "Variabel bebas") are prose, not a taxon.
+        if (self::isCommonIndonesianWord($genus) && self::isCommonIndonesianWord($epithet)) {
+            return false;
+        }
         return preg_match(self::GENUS_SHAPE, $genus) === 1
             && preg_match(self::EPITHET_SHAPE, $epithet) === 1;
     }
@@ -238,6 +280,157 @@ class LatinTermFormatter
             return false;
         }
         return preg_match(self::EPITHET_SHAPE, $word) === 1;
+    }
+
+    /**
+     * English words inside Indonesian prose are foreign terms and are italicized.
+     * Capitalized words are skipped so proper nouns and acronyms are untouched.
+     * Words absorbed into Indonesian (data, total, status) stay roman because the
+     * Indonesian dictionary already contains them.
+     *
+     * @param array<int, array{0: int, 1: int}> $spans
+     */
+    private static function collectEnglishSpans(string $text, array &$spans): void
+    {
+        if (!preg_match_all(self::WORD_PATTERN, $text, $matches, PREG_OFFSET_CAPTURE)) {
+            return;
+        }
+        $group = [];
+        $previousEnd = 0;
+        foreach ($matches[0] as $match) {
+            $word = (string) $match[0];
+            $offset = (int) $match[1];
+            if (!self::isEnglishWordToken($word)) {
+                self::pushEnglishGroup($group, $spans);
+                $group = [];
+                continue;
+            }
+            if ($group !== []) {
+                $gap = substr($text, $previousEnd, $offset - $previousEnd);
+                if (preg_match('~^[ \t\x{00A0}]+$~u', $gap) !== 1) {
+                    self::pushEnglishGroup($group, $spans);
+                    $group = [];
+                }
+            }
+            $group[] = [$word, $offset];
+            $previousEnd = $offset + strlen($word);
+        }
+        self::pushEnglishGroup($group, $spans);
+    }
+
+    /**
+     * A group is italic only when it carries at least one content word, so
+     * stray function words such as "in" or "the" are never italic on their own.
+     *
+     * @param array<int, array{0: string, 1: int}> $group
+     * @param array<int, array{0: int, 1: int}> $spans
+     */
+    private static function pushEnglishGroup(array $group, array &$spans): void
+    {
+        if ($group === []) {
+            return;
+        }
+        $hasContent = false;
+        foreach ($group as $token) {
+            if (!self::isEnglishFunctionWord(str_replace('’', "'", $token[0])) && mb_strlen($token[0], 'UTF-8') >= 3) {
+                $hasContent = true;
+                break;
+            }
+        }
+        if (!$hasContent) {
+            return;
+        }
+        $first = $group[0];
+        $last = $group[count($group) - 1];
+        $start = $first[1];
+        $end = $last[1] + strlen($last[0]);
+        $spans[] = [$start, $end - $start];
+    }
+
+    private static function isEnglishWordToken(string $word): bool
+    {
+        if ($word === '' || $word !== mb_strtolower($word, 'UTF-8')) {
+            return false;
+        }
+        $lower = str_replace('’', "'", $word);
+        // Abbreviations that AMA/ICMJE keep roman, even though they are English.
+        if ($lower === 'etc' || $lower === 'ibid') {
+            return false;
+        }
+        if (self::isCommonIndonesianWord($lower)) {
+            return false;
+        }
+        if (self::isEnglishFunctionWord($lower)) {
+            return true;
+        }
+        return self::isEnglishDictionaryWord($lower);
+    }
+
+    private static function isEnglishDictionaryWord(string $word): bool
+    {
+        $words = self::wordSet(self::EN_WORDS_FILE);
+        if ($words === []) {
+            return false;
+        }
+        if (isset($words[$word])) {
+            return true;
+        }
+        $parts = preg_split('~[-\']+~u', $word, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if (count($parts) < 2) {
+            return false;
+        }
+        foreach ($parts as $part) {
+            if (!isset($words[$part]) && !self::isEnglishFunctionWord($part)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static function isEnglishFunctionWord(string $word): bool
+    {
+        static $functionWords = null;
+        if ($functionWords === null) {
+            $functionWords = [];
+            foreach (explode(' ', self::ENGLISH_FUNCTION_WORDS) as $entry) {
+                $functionWords[$entry] = true;
+            }
+        }
+        return isset($functionWords[strtolower($word)]);
+    }
+
+    private static function isCommonIndonesianWord(string $word): bool
+    {
+        $words = self::wordSet(self::ID_WORDS_FILE);
+        return $words !== [] && isset($words[str_replace('’', "'", mb_strtolower($word, 'UTF-8'))]);
+    }
+
+    /**
+     * Read a gzipped one-word-per-line dictionary once per request.
+     *
+     * @return array<string, bool>
+     */
+    private static function wordSet(string $file): array
+    {
+        if (isset(self::$wordSets[$file])) {
+            return self::$wordSets[$file];
+        }
+        $words = [];
+        $path = self::lexiconDir() . DIRECTORY_SEPARATOR . $file;
+        if (is_file($path) && is_readable($path) && function_exists('gzopen')) {
+            $handle = @gzopen($path, 'rb');
+            if ($handle !== false) {
+                while (($line = gzgets($handle)) !== false) {
+                    $line = trim(mb_strtolower((string) $line, 'UTF-8'));
+                    if ($line !== '') {
+                        $words[$line] = true;
+                    }
+                }
+                gzclose($handle);
+            }
+        }
+        self::$wordSets[$file] = $words;
+        return $words;
     }
 
     /**

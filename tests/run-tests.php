@@ -1351,6 +1351,8 @@ assertTrue(
 );
 
 // 13. Automatic Latin term italicization (DOCX, JATS, HTML)
+// Earlier English-only generation tests may have disabled English italics.
+LatinTermFormatter::setEnglishItalics(true);
 $latinRuns = LatinTermFormatter::split('Uji in vitro dan in vivo pada Staphylococcus aureus serta E. coli.');
 $latinJoined = '';
 $latinItalic = [];
@@ -1389,7 +1391,7 @@ $latinTriItalic = array_values(array_filter(array_map(
 )));
 assertTrue($latinTriItalic === ['Diadema setosum setosum'], 'LatinTermFormatter italicizes unlisted trinomial (subspecies) names');
 
-$latinStopRuns = LatinTermFormatter::split('Data analysis dan The study serta Indonesia pada tahun 2024.');
+$latinStopRuns = LatinTermFormatter::split('Data analysis dan The study serta Indonesia pada tahun 2024.', false);
 $latinStopItalic = array_values(array_filter(array_map(
     static fn ($r) => $r['italic'] ? $r['text'] : '',
     $latinStopRuns
@@ -1409,6 +1411,29 @@ $latinPlantGenusItalic = array_values(array_filter(array_map(
     $latinPlantGenusRuns
 )));
 assertTrue($latinPlantGenusItalic === ['Curcuma sp.', 'Orthosiphon spp.'], 'LatinTermFormatter italicizes medicinal plant genera with sp./spp.');
+
+$latinIndoRuns = LatinTermFormatter::split('Kriteria inklusi, variabel bebas, fungsi hati, dan masa inkubasi dijelaskan.');
+$latinIndoItalic = array_values(array_filter(array_map(
+    static fn ($r) => $r['italic'] ? $r['text'] : '',
+    $latinIndoRuns
+)));
+assertTrue($latinIndoItalic === [], 'LatinTermFormatter keeps two-word Indonesian phrases roman (Kriteria inklusi, fungsi hati, masa inkubasi)');
+
+$latinEnglishRuns = LatinTermFormatter::split('Kualitas hidup dinilai dengan quality of life dan self-efficacy.');
+$latinEnglishItalic = array_values(array_filter(array_map(
+    static fn ($r) => $r['italic'] ? $r['text'] : '',
+    $latinEnglishRuns
+)));
+assertTrue($latinEnglishItalic === ['quality of life', 'self-efficacy'], 'LatinTermFormatter italicizes English terms inside Indonesian prose');
+
+LatinTermFormatter::setEnglishItalics(false);
+$latinEnglishOffRuns = LatinTermFormatter::split('Kualitas hidup dinilai dengan quality of life.');
+$latinEnglishOffItalic = array_values(array_filter(array_map(
+    static fn ($r) => $r['italic'] ? $r['text'] : '',
+    $latinEnglishOffRuns
+)));
+LatinTermFormatter::setEnglishItalics(true);
+assertTrue($latinEnglishOffItalic === [], 'LatinTermFormatter leaves English terms roman when English italics are disabled');
 
 $latinPlantArticle = $articleFull;
 $latinPlantArticle['sections']['pendahuluan'] = [[
@@ -1430,11 +1455,12 @@ assertTrue(strpos($latinAutoJats, '<italic>Diadema setosum</italic>') !== false,
 $latinArticle = $articleFull;
 $latinArticle['sections']['pendahuluan'] = [[
     'type' => 'paragraph',
-    'text' => 'Kadar TNF-α diukur in vitro pada Escherichia coli.',
+    'text' => 'Kadar TNF-α diukur in vitro pada Escherichia coli dengan quality of life.',
 ]];
 $latinJats = JatsXmlGenerator::generate($latinArticle);
 assertTrue(strpos($latinJats, '<italic>in vitro</italic>') !== false, 'JATS XML italicizes Latin phrases automatically');
 assertTrue(strpos($latinJats, '<italic>Escherichia coli</italic>') !== false, 'JATS XML italicizes binomial names automatically');
+assertTrue(strpos($latinJats, '<italic>quality of life</italic>') !== false, 'JATS XML italicizes English terms inside Indonesian prose');
 assertTrue(strpos(JatsHtmlRenderer::renderFullTextHtml($latinJats), '<em>in vitro</em>') !== false, 'Full-text HTML digest keeps Latin terms italic (<em>)');
 
 $tmpLatinDocx = tempnam(sys_get_temp_dir(), 'kisi_latin_') . '.docx';
@@ -1451,7 +1477,32 @@ assertTrue(
     $latinDocxOk && preg_match('#<w:r><w:rPr>(?:(?!</w:rPr>).)*<w:i/>(?:(?!</w:rPr>).)*</w:rPr><w:t[^>]*>in vitro</w:t></w:r>#s', $latinDocxXml) === 1,
     'DOCX italicizes Latin phrases automatically'
 );
+assertTrue(
+    $latinDocxOk && preg_match('#<w:r><w:rPr>(?:(?!</w:rPr>).)*<w:i/>(?:(?!</w:rPr>).)*</w:rPr><w:t[^>]*>quality of life</w:t></w:r>#s', $latinDocxXml) === 1,
+    'DOCX italicizes English terms inside Indonesian prose'
+);
 @unlink($tmpLatinDocx);
+
+$latinEnAbsArticle = $articleFull;
+$latinEnAbsArticle['abstract_en']['intro_methods'] = 'Quality of life was assessed.';
+$latinEnAbsJats = JatsXmlGenerator::generate($latinEnAbsArticle);
+assertTrue(
+    strpos($latinEnAbsJats, 'Quality of life was assessed.') !== false
+        && strpos($latinEnAbsJats, '<italic>Quality of life</italic>') === false,
+    'JATS XML keeps the English abstract free of English-term italics'
+);
+
+$latinEnOnlyArticle = $articleFull;
+$latinEnOnlyArticle['form_mode'] = 'en';
+$latinEnOnlyArticle['sections']['pendahuluan'] = [[
+    'type' => 'paragraph',
+    'text' => 'Quality of life was assessed in this study.',
+]];
+$latinEnOnlyJats = JatsXmlGenerator::generate($latinEnOnlyArticle);
+assertTrue(
+    strpos($latinEnOnlyJats, '<italic>Quality of life</italic>') === false,
+    'JATS XML leaves English-only article bodies roman'
+);
 
 if ($failures > 0) {
     fwrite(STDERR, "\nTotal test failures: {$failures}\n");

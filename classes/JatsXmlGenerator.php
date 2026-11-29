@@ -41,6 +41,7 @@ class JatsXmlGenerator
         $dom->formatOutput = true;
 
         $isEnglishOnly = LanguageAuditor::isEnglishOnlyArticle($data);
+        LatinTermFormatter::setEnglishItalics(!$isEnglishOnly);
 
         $article = $dom->createElement('article');
         $article->setAttribute('article-type', self::mapJatsArticleType((string) ($data['article_type'] ?? 'ORIGINAL ARTICLE')));
@@ -400,7 +401,8 @@ class JatsXmlGenerator
                     }
                     $sec = $dom->createElement('sec');
                     $sec->appendChild($dom->createElement('title', $secTitle));
-                    $sec->appendChild(self::createProseParagraph($dom, $secBody));
+                    // English abstract keeps its own styling: no English-term italics.
+                    $sec->appendChild(self::createProseParagraph($dom, $secBody, false));
                     $absEn->appendChild($sec);
                 }
                 $sdgsEn = trim((string) ($data['sdgs_en'] ?? ''));
@@ -408,7 +410,7 @@ class JatsXmlGenerator
                     $secSdgEn = $dom->createElement('sec');
                     $secSdgEn->setAttribute('content-type', 'sdgs');
                     $secSdgEn->appendChild($dom->createElement('title', 'Contribution to Sustainable Development Goals (SDGs)'));
-                    $secSdgEn->appendChild(self::createProseParagraph($dom, $sdgsEn));
+                    $secSdgEn->appendChild(self::createProseParagraph($dom, $sdgsEn, false));
                     $absEn->appendChild($secSdgEn);
                 }
                 $am->appendChild($absEn);
@@ -795,15 +797,16 @@ class JatsXmlGenerator
     }
 
     /**
-     * Append prose while turning detected Latin terms and binomial names into JATS <italic>.
+     * Append prose while turning detected Latin terms, binomial names and English
+     * terms inside Indonesian prose into JATS <italic>.
      * Text is always appended as text nodes so entities (&amp;, &lt;) are escaped correctly.
      */
-    private static function appendProse(DOMDocument $dom, DOMElement $parent, string $text): void
+    private static function appendProse(DOMDocument $dom, DOMElement $parent, string $text, ?bool $withEnglish = null): void
     {
         if ($text === '') {
             return;
         }
-        foreach (LatinTermFormatter::split($text) as $segment) {
+        foreach (LatinTermFormatter::split($text, $withEnglish) as $segment) {
             if ($segment['italic']) {
                 $italicEl = $dom->createElement('italic');
                 $italicEl->appendChild($dom->createTextNode($segment['text']));
@@ -817,10 +820,10 @@ class JatsXmlGenerator
     /**
      * Create a <p> element with Latin terms already italicized.
      */
-    private static function createProseParagraph(DOMDocument $dom, string $text): DOMElement
+    private static function createProseParagraph(DOMDocument $dom, string $text, ?bool $withEnglish = null): DOMElement
     {
         $p = $dom->createElement('p');
-        self::appendProse($dom, $p, $text);
+        self::appendProse($dom, $p, $text, $withEnglish);
         return $p;
     }
 
