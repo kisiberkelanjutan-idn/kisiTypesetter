@@ -1396,6 +1396,29 @@ $latinStopItalic = array_values(array_filter(array_map(
 )));
 assertTrue($latinStopItalic === [], 'LatinTermFormatter keeps ordinary capitalized words roman (stopwords)');
 
+$latinPlantRuns = LatinTermFormatter::split('Ekstrak Curcuma longa dan Zea mays, lalu C. longa diuji.');
+$latinPlantItalic = array_values(array_filter(array_map(
+    static fn ($r) => $r['italic'] ? $r['text'] : '',
+    $latinPlantRuns
+)));
+assertTrue($latinPlantItalic === ['Curcuma longa', 'Zea mays', 'C. longa'], 'LatinTermFormatter italicizes curated medicinal plant binomials, including short genera and -ys epithets');
+
+$latinPlantGenusRuns = LatinTermFormatter::split('Simplisia Curcuma sp. dan Orthosiphon spp. dipakai.');
+$latinPlantGenusItalic = array_values(array_filter(array_map(
+    static fn ($r) => $r['italic'] ? $r['text'] : '',
+    $latinPlantGenusRuns
+)));
+assertTrue($latinPlantGenusItalic === ['Curcuma sp.', 'Orthosiphon spp.'], 'LatinTermFormatter italicizes medicinal plant genera with sp./spp.');
+
+$latinPlantArticle = $articleFull;
+$latinPlantArticle['sections']['pendahuluan'] = [[
+    'type' => 'paragraph',
+    'text' => 'Ekstrak Zea mays dan Piper betle diuji.',
+]];
+$latinPlantJats = JatsXmlGenerator::generate($latinPlantArticle);
+assertTrue(strpos($latinPlantJats, '<italic>Zea mays</italic>') !== false, 'JATS XML italicizes curated medicinal plants that the morphology rule alone would miss');
+assertTrue(strpos($latinPlantJats, '<italic>Piper betle</italic>') !== false, 'JATS XML italicizes curated medicinal plant binomials');
+
 $latinAutoArticle = $articleFull;
 $latinAutoArticle['sections']['pendahuluan'] = [[
     'type' => 'paragraph',
