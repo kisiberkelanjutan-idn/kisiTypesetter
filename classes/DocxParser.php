@@ -11,6 +11,7 @@ namespace APP\plugins\generic\kisiTypesetter\classes;
 
 require_once __DIR__ . '/HealthTableFormatter.php';
 require_once __DIR__ . '/LanguageAuditor.php';
+require_once __DIR__ . '/LatinAutoItalicizer.php';
 require_once __DIR__ . '/VancouverFormatter.php';
 
 use DOMDocument;
@@ -209,13 +210,15 @@ class DocxParser
                         $result['sections'][$imageSec][] = $imgBlock;
                     }
                     if ($text !== '') {
+                        $richText = trim(self::getParagraphRichItalicText($node, $xpath));
+                        $blockText = ($richText !== '') ? $richText : $text;
                         if (preg_match('/^(Gambar|Figure|Fig\.?)\s+\d+[\.\:]?/iu', $text)) {
                             $lastImgIdx = count($result['sections'][$imageSec]) - 1;
-                            $result['sections'][$imageSec][$lastImgIdx]['caption'] = $text;
+                            $result['sections'][$imageSec][$lastImgIdx]['caption'] = $blockText;
                         } else {
                             $result['sections'][$imageSec][] = [
                                 'type' => 'paragraph',
-                                'text' => $text,
+                                'text' => $blockText,
                             ];
                             $rawLines[] = $text;
                         }
@@ -298,15 +301,18 @@ class DocxParser
                 if ($lastTableRef !== null && self::isLikelyTableFootnote($text)) {
                     $secK = $lastTableRef['sec'];
                     $idxK = $lastTableRef['idx'];
+                    $richFoot = trim(self::getParagraphRichItalicText($node, $xpath));
+                    $footText = ($richFoot !== '') ? $richFoot : $text;
                     $prevFoot = trim((string) ($result['sections'][$secK][$idxK]['footnote'] ?? ''));
-                    $result['sections'][$secK][$idxK]['footnote'] = trim($prevFoot !== '' ? ($prevFoot . ' ' . $text) : $text);
+                    $result['sections'][$secK][$idxK]['footnote'] = trim($prevFoot !== '' ? ($prevFoot . ' ' . $footText) : $footText);
                     continue;
                 }
                 $lastTableRef = null;
 
                 // Detect Table Caption (e.g., "Tabel 1. Karakteristik Responden" or "Table 1.")
                 if (preg_match('/^(Tabel|Table)\s+\d+[\.\:]?\s*.+/iu', $text)) {
-                    $pendingTableCaption = $text;
+                    $richCap = trim(self::getParagraphRichItalicText($node, $xpath));
+                    $pendingTableCaption = ($richCap !== '') ? $richCap : $text;
                     continue;
                 }
 
@@ -315,6 +321,8 @@ class DocxParser
                 $isBold = self::isParagraphBold($node, $xpath);
                 $isMediaCaption = (bool) preg_match('/^(Gambar|Figure|Fig\.?|Tabel|Table|Sumber|Keterangan|Catatan)\b/iu', $text);
                 $wordCount = count(preg_split('/\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY));
+                $richText = trim(self::getParagraphRichItalicText($node, $xpath, $pStyle));
+                $blockText = ($richText !== '') ? $richText : $text;
                 if (!$isMediaCaption && (preg_match('/^Heading[23]$/i', $pStyle) || ($isBold && $wordCount <= 12 && !preg_match('/[\.\?\!]$/u', $text)))) {
                     if ($pendingTableCaption !== '') {
                         $result['sections'][$currentSection][] = [
@@ -326,7 +334,7 @@ class DocxParser
                     $subType = (strcasecmp($pStyle, 'Heading3') === 0) ? 'subheading_l3' : 'subheading';
                     $result['sections'][$currentSection][] = [
                         'type' => $subType,
-                        'text' => $text,
+                        'text' => $blockText,
                     ];
                 } else {
                     if ($pendingTableCaption !== '') {
@@ -338,7 +346,7 @@ class DocxParser
                     }
                     $result['sections'][$currentSection][] = [
                         'type' => 'paragraph',
-                        'text' => $text,
+                        'text' => $blockText,
                     ];
                 }
             } elseif ($node->localName === 'tbl' && $currentSection !== 'end') {
@@ -864,7 +872,7 @@ class DocxParser
                 $vMergeValNode = $xpath->query('./w:tcPr/w:vMerge/@w:val', $tc)->item(0);
                 $vMergeVal = $vMergeValNode ? $vMergeValNode->nodeValue : ($vMergeNode ? 'continue' : '');
 
-                $cellText = trim(self::getElementText($tc, $xpath));
+                $cellText = trim(self::getParagraphRichItalicText($tc, $xpath));
 
                 if ($vMergeVal === 'continue' && isset($vMergeTracker[$gridCol])) {
                     $originRow = $vMergeTracker[$gridCol]['row'];
@@ -1115,6 +1123,98 @@ class DocxParser
             $parts[] = $segment;
         }
         return implode('/', $parts);
+    }
+
+    /**
+     * Extract text while preserving partial Word italic runs (<w:i/> / <w:iCs/>) as <i>...</i> markers.
+     * Skips wrapping if every non-whitespace run is italic (or Heading3 reverse-italic style) so whole-paragraph
+     * italics or all-italic template elements are returned as clean plain text.
+     */
+    public static function getParagraphRichItalicText(DOMElement $el, DOMXPath $xpath, string $pStyle = ''): string
+    {
+        $plain = self::getElementText($el, $xpath);
+        if (trim($plain) === '' || strcasecmp($pStyle, 'Heading3') === 0) {
+            return $plain;
+        }
+
+        $segments = [];
+        foreach ($xpath->query('.//w:t', $el) as $tNode) {
+            $parent = $tNode->parentNode;
+            $inFallback = false;
+            $run = null;
+            while ($parent && $parent !== $el) {
+                if ($parent->localName === 'Fallback') {
+                    $inFallback = true;
+                    break;
+                }
+                if ($run === null && $parent instanceof DOMElement && $parent->localName === 'r') {
+                    $run = $parent;
+                }
+                $parent = $parent->parentNode;
+            }
+            if ($inFallback) {
+                continue;
+            }
+
+            $valStr = (string) $tNode->nodeValue;
+            if ($valStr === '') {
+                continue;
+            }
+
+            $isItalic = false;
+            if ($run instanceof DOMElement) {
+                foreach ($xpath->query('./w:rPr/w:i | ./w:rPr/w:iCs', $run) as $iEl) {
+                    if (!$iEl instanceof DOMElement) {
+                        continue;
+                    }
+                    $attrVal = strtolower(trim($iEl->getAttribute('w:val')));
+                    if ($attrVal === '' || !in_array($attrVal, ['0', 'false', 'off'], true)) {
+                        $isItalic = true;
+                        break;
+                    }
+                }
+            }
+
+            $segCount = count($segments);
+            if ($segCount > 0 && $segments[$segCount - 1]['italic'] === $isItalic) {
+                $segments[$segCount - 1]['text'] .= $valStr;
+            } else {
+                $segments[] = ['text' => $valStr, 'italic' => $isItalic];
+            }
+        }
+
+        $nonWsTotal = 0;
+        $nonWsItalic = 0;
+        foreach ($segments as $seg) {
+            $len = mb_strlen(preg_replace('/\s+/u', '', $seg['text']), 'UTF-8');
+            $nonWsTotal += $len;
+            if ($seg['italic']) {
+                $nonWsItalic += $len;
+            }
+        }
+
+        // Only emit <i>...</i> when italics are partial within the paragraph/cell
+        if ($nonWsTotal === 0 || $nonWsItalic === 0 || $nonWsItalic >= $nonWsTotal) {
+            return $plain;
+        }
+
+        $out = '';
+        foreach ($segments as $seg) {
+            $t = $seg['text'];
+            if (!$seg['italic'] || trim($t) === '') {
+                $out .= $t;
+                continue;
+            }
+            if (preg_match('/^(\s*)(.*?)(\s*)$/us', $t, $m)) {
+                $out .= $m[1] . '<i>' . $m[2] . '</i>' . $m[3];
+            } else {
+                $out .= '<i>' . $t . '</i>';
+            }
+        }
+
+        // Collapse adjacent space-separated italic spans split across Word runs
+        $out = (string) preg_replace('#</i>(\s+)<i>#u', '$1', $out);
+        return LatinAutoItalicizer::normalizeInlineItalicTags($out);
     }
 
     /**

@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 $root = dirname(__DIR__);
 require_once $root . '/classes/HealthTableFormatter.php';
+require_once $root . '/classes/LatinAutoItalicizer.php';
 require_once $root . '/classes/LatinTermFormatter.php';
 require_once $root . '/classes/LanguageAuditor.php';
 require_once $root . '/classes/VancouverFormatter.php';
@@ -29,6 +30,7 @@ use APP\plugins\generic\kisiTypesetter\classes\GeminiRestructurer;
 use APP\plugins\generic\kisiTypesetter\classes\HealthTableFormatter;
 use APP\plugins\generic\kisiTypesetter\classes\JatsHtmlRenderer;
 use APP\plugins\generic\kisiTypesetter\classes\JatsXmlGenerator;
+use APP\plugins\generic\kisiTypesetter\classes\LatinAutoItalicizer;
 use APP\plugins\generic\kisiTypesetter\classes\LatinTermFormatter;
 use APP\plugins\generic\kisiTypesetter\classes\LanguageAuditor;
 use APP\plugins\generic\kisiTypesetter\classes\VancouverFormatter;
@@ -1586,6 +1588,240 @@ $latinEnOnlyJats = JatsXmlGenerator::generate($latinEnOnlyArticle);
 assertTrue(
     strpos($latinEnOnlyJats, '<italic>Quality of life</italic>') === false,
     'JATS XML leaves English-only article bodies roman'
+);
+
+// 20. Verify Studio Auto-Italicizer (Animals, Plants, Minerals, Latin Phrases & English in Indonesian Body) + Round-Trip
+$italicSampleArticle = $articleFull;
+$italicSampleArticle['form_mode'] = 'bilingual';
+$italicSampleArticle['authors'] = [
+    ['name' => 'Ahmad Zakaria', 'affiliation' => 'Universitas Hasanuddin', 'is_corresponding' => true],
+    ['name' => 'Soekidjo Notoatmodjo', 'affiliation' => 'Universitas Indonesia', 'is_corresponding' => false],
+];
+$italicSampleArticle['keywords_id'] = 'Moringa oleifera; ferrum; anemia';
+$italicSampleArticle['keywords_en'] = 'Moringa oleifera; anemia';
+$italicSampleArticle['sections'] = [
+    'badan_artikel' => [],
+    'pendahuluan' => [
+        [
+            'type' => 'paragraph',
+            'text' => 'Ekstrak Anredera cordifolia dan daun Moringa oleifera serta A. cordifolia telah diteliti in vitro terhadap Salmonella sp. maupun bakteri gram positif (Zakaria et al.). Selain itu studi pada Panthera tigris, Channa striata, Rattus norvegicus, dan Enhalus acoroides menunjukkan kandungan mineral kalsium serta senyawa ferrum, cuprum, natrii chloridum, calcarea carbonica, quartz, dan hydroxyapatite.',
+        ],
+    ],
+    'metode' => [
+        [
+            'type' => 'subheading',
+            'text' => 'Desain cross-sectional study dan purposive sampling',
+        ],
+        [
+            'type' => 'paragraph',
+            'text' => 'Desain penelitian ini menggunakan pendekatan cross-sectional study dengan teknik purposive sampling, informed consent tertulis, serta follow-up pasien selama 3 bulan (e.g., pemantauan lochia rubra). Analisis data menggunakan perangkat lunak software SPSS uji Mann-Whitney dan Kolmogorov-Smirnov.',
+        ],
+    ],
+    'hasil' => [
+        [
+            'type' => 'paragraph',
+            'text' => 'Intervensi skin-to-skin contact dan early initiation of breastfeeding menurunkan kejadian stunting serta memperbaiki status gizi bayi ASI eksklusif menurut WHO (i.e., berat lahir normal, tidak ada bias kuarsa atau gipsum dalam air minum). Checklist pemantauan diisi bersama ibu.',
+        ],
+        [
+            'type' => 'image',
+            'data' => $onePxPngB64,
+            'caption' => 'Gambar 1. Efektivitas Moringa oleifera dan skin-to-skin contact pada kelompok intervensi.',
+            'alt' => 'Grafik efektivitas Moringa oleifera pada bayi',
+        ],
+    ],
+    'pembahasan' => [
+        [
+            'type' => 'paragraph',
+            'text' => 'Menurut penelitian Zakaria dan Notoatmodjo secara in vivo, faktor mineral tetap normal tanpa perubahan signifikan dalam serum oral.',
+        ],
+    ],
+    'kesimpulan_saran' => [
+        [
+            'type' => 'paragraph',
+            'text' => 'Penerapan early initiation of breastfeeding dan suplementasi ferrum secara konsisten direkomendasikan di puskesmas.',
+        ],
+    ],
+];
+
+$italicChanges = 0;
+$italicFormatted = LatinAutoItalicizer::formatArticle($italicSampleArticle, $italicChanges);
+$introIt = (string) ($italicFormatted['sections']['pendahuluan'][0]['text'] ?? '');
+$metSubIt = (string) ($italicFormatted['sections']['metode'][0]['text'] ?? '');
+$metBodyIt = (string) ($italicFormatted['sections']['metode'][1]['text'] ?? '');
+$hasIt = (string) ($italicFormatted['sections']['hasil'][0]['text'] ?? '');
+$figCapIt = (string) ($italicFormatted['sections']['hasil'][1]['caption'] ?? '');
+$pembIt = (string) ($italicFormatted['sections']['pembahasan'][0]['text'] ?? '');
+$kesIt = (string) ($italicFormatted['sections']['kesimpulan_saran'][0]['text'] ?? '');
+
+assertTrue(
+    $italicChanges >= 5
+        && strpos($introIt, '<i>Anredera cordifolia</i>') !== false
+        && strpos($introIt, '<i>Moringa oleifera</i>') !== false
+        && strpos($introIt, '<i>A. cordifolia</i>') !== false
+        && strpos($introIt, '<i>in vitro</i>') !== false
+        && strpos($introIt, '<i>Salmonella</i> sp.') !== false
+        && strpos($introIt, '<i>et al.</i>') !== false
+        && strpos($introIt, '<i>Panthera tigris</i>') !== false
+        && strpos($introIt, '<i>Channa striata</i>') !== false
+        && strpos($introIt, '<i>Rattus norvegicus</i>') !== false
+        && strpos($introIt, '<i>Enhalus acoroides</i>') !== false
+        && strpos($introIt, '<i>ferrum</i>') !== false
+        && strpos($introIt, '<i>cuprum</i>') !== false
+        && strpos($introIt, '<i>natrii chloridum</i>') !== false
+        && strpos($introIt, '<i>calcarea carbonica</i>') !== false
+        && strpos($introIt, '<i>quartz</i>') !== false
+        && strpos($introIt, '<i>hydroxyapatite</i>') !== false
+        && strpos($introIt, '<i>kalsium</i>') === false
+        && strpos($introIt, '<i>mineral</i>') === false,
+    'LatinAutoItalicizer italicizes animal, plant, unlisted morphological binomials, mineral Latin/mineralogical compounds, and Indonesian et al. while keeping sp. and Indonesian mineral terms roman'
+);
+
+assertTrue(
+    strpos($metSubIt, '<i>cross-sectional study</i>') !== false
+        && strpos($metSubIt, '<i>purposive sampling</i>') !== false
+        && strpos($metBodyIt, '<i>cross-sectional study</i>') !== false
+        && strpos($metBodyIt, '<i>purposive sampling</i>') !== false
+        && strpos($metBodyIt, '<i>informed consent</i>') !== false
+        && strpos($metBodyIt, '<i>follow-up</i>') !== false
+        && strpos($metBodyIt, '<i>lochia rubra</i>') !== false
+        && strpos($metBodyIt, '<i>software</i>') !== false
+        && strpos($metBodyIt, '<i>e.g.</i>') === false
+        && strpos($metBodyIt, '<i>SPSS</i>') === false
+        && strpos($metBodyIt, '<i>Mann-Whitney</i>') === false
+        && strpos($metBodyIt, '<i>Kolmogorov-Smirnov</i>') === false,
+    'LatinAutoItalicizer merges English multi-word phrases and single English terms in Indonesian body prose/subheadings while keeping e.g., acronyms, and statistical eponyms roman'
+);
+
+assertTrue(
+    strpos($hasIt, '<i>skin-to-skin contact</i>') !== false
+        && strpos($hasIt, '<i>early initiation of breastfeeding</i>') !== false
+        && strpos($hasIt, '<i>stunting</i>') !== false
+        && strpos($hasIt, '<i>Checklist</i>') !== false
+        && strpos($hasIt, '<i>ASI</i>') === false
+        && strpos($hasIt, '<i>WHO</i>') === false
+        && strpos($hasIt, '<i>i.e.</i>') === false
+        && strpos($hasIt, '<i>kuarsa</i>') === false
+        && strpos($hasIt, '<i>gipsum</i>') === false
+        && strpos($figCapIt, '<i>Moringa oleifera</i>') !== false
+        && strpos($figCapIt, '<i>skin-to-skin contact</i>') !== false
+        && strpos($pembIt, '<i>Zakaria</i>') === false
+        && strpos($pembIt, '<i>Notoatmodjo</i>') === false
+        && strpos($pembIt, '<i>in vivo</i>') !== false
+        && strpos($pembIt, '<i>oral</i>') === false
+        && strpos($kesIt, '<i>early initiation of breastfeeding</i>') !== false
+        && strpos($kesIt, '<i>ferrum</i>') !== false,
+    'LatinAutoItalicizer formats hasil, captions, pembahasan, and kesimpulan while keeping author surnames, ASI/WHO, i.e., kuarsa/gipsum, and oral roman'
+);
+
+// Verify English article stays roman for normal English words while still italicizing scientific binomials
+$englishOnlyArticle = $italicSampleArticle;
+$englishOnlyArticle['form_mode'] = 'en';
+$englishOnlyArticle['sections'] = [
+    'badan_artikel' => [],
+    'pendahuluan' => [
+        ['type' => 'paragraph', 'text' => 'This study evaluated Moringa oleifera and purposive sampling using cross-sectional design among pregnant women.'],
+    ],
+];
+$englishFormatted = LatinAutoItalicizer::formatArticle($englishOnlyArticle);
+$enIntroIt = (string) ($englishFormatted['sections']['pendahuluan'][0]['text'] ?? '');
+assertTrue(
+    strpos($enIntroIt, '<i>Moringa oleifera</i>') !== false
+        && strpos($enIntroIt, '<i>purposive sampling</i>') === false
+        && strpos($enIntroIt, '<i>cross-sectional</i>') === false,
+    'LatinAutoItalicizer does not wrap ordinary English words inside predominantly English body prose while still italicizing Latin binomials'
+);
+
+// Verify idempotency (second pass produces 0 changes and zero nested <i> tags)
+$reChanges = 0;
+$reFormatted = LatinAutoItalicizer::formatArticle($italicFormatted, $reChanges);
+assertTrue(
+    $reChanges === 0 && !preg_match('#<(i|em)\b[^>]*>(?:(?!<\/\1>).)*<(i|em)\b#is', (string) ($reFormatted['sections']['pendahuluan'][0]['text'] ?? '')),
+    'LatinAutoItalicizer is strictly idempotent and prevents nested <i> tags'
+);
+
+// Verify LanguageAuditor does not false-flag italicized Latin/mineral/English terms as KBBI typos
+$auditIt = LanguageAuditor::audit($italicFormatted, ['body_lang' => 'id']);
+$auditItTokens = array_map(static fn ($iss) => strtolower((string) ($iss['token'] ?? '')), $auditIt['issues'] ?? []);
+assertTrue(
+    !in_array('anredera', $auditItTokens, true)
+        && !in_array('moringa', $auditItTokens, true)
+        && !in_array('ferrum', $auditItTokens, true)
+        && !in_array('hydroxyapatite', $auditItTokens, true)
+        && !in_array('purposive', $auditItTokens, true)
+        && !in_array('cross-sectional', $auditItTokens, true)
+        && !in_array('breastfeeding', $auditItTokens, true),
+    'LanguageAuditor ignores italicized <i>...</i> Latin/mineral/English tokens when auditing Indonesian KBBI spelling'
+);
+
+// Verify DOCX generation & DocxParser round-trip of partial italic runs (<w:i/>)
+$tmpItalicDocx = tempnam(sys_get_temp_dir(), 'kisi_it_') . '.docx';
+assertTrue(DocxGenerator::generate($italicFormatted, $masterDocx, $tmpItalicDocx), 'DocxGenerator succeeds on auto-italicized Indonesian article');
+$itZip = new ZipArchive();
+$itDocXml = '';
+if ($itZip->open($tmpItalicDocx) === true) {
+    $itDocXml = (string) $itZip->getFromName('word/document.xml');
+    $itZip->close();
+}
+assertTrue(
+    strpos($itDocXml, '<w:i/>') !== false
+        && strpos($itDocXml, 'Anredera cordifolia') !== false
+        && strpos($itDocXml, 'purposive sampling') !== false
+        && strpos($itDocXml, 'ferrum') !== false
+        && strpos($itDocXml, '<i>') === false,
+    'DocxGenerator renders OOXML <w:i/> runs for italicized Latin/mineral/English terms and never leaks literal <i> markers'
+);
+$parsedItalicDocx = DocxParser::parse($tmpItalicDocx);
+@unlink($tmpItalicDocx);
+$parsedIntro = (string) ($parsedItalicDocx['sections']['pendahuluan'][0]['text'] ?? '');
+$parsedMetode = (string) ($parsedItalicDocx['sections']['metode'][1]['text'] ?? ($parsedItalicDocx['sections']['metode'][0]['text'] ?? ''));
+assertTrue(
+    strpos($parsedIntro, '<i>Anredera cordifolia</i>') !== false
+        && strpos($parsedIntro, '<i>ferrum</i>') !== false
+        && strpos($parsedMetode, '<i>purposive sampling</i>') !== false,
+    'DocxParser::getParagraphRichItalicText preserves partial OOXML <w:i/> runs across DOCX round-trip'
+);
+
+// Verify JATS XML (<italic>) & JATS HTML (<em>) rendering with zero raw <i> leaks and valid PCDATA <alt-text>
+$itJatsXml = JatsXmlGenerator::generate($italicSampleArticle);
+$itDom = new DOMDocument();
+assertTrue($itDom->loadXML($itJatsXml) !== false, 'JatsXmlGenerator outputs well-formed XML with <italic> elements');
+assertTrue(
+    strpos($itJatsXml, '<i>') === false
+        && strpos($itJatsXml, '</i>') === false
+        && strpos($itJatsXml, '<italic>Anredera cordifolia</italic>') !== false
+        && strpos($itJatsXml, '<italic>Panthera tigris</italic>') !== false
+        && strpos($itJatsXml, '<italic>ferrum</italic>') !== false
+        && strpos($itJatsXml, '<italic>purposive sampling</italic>') !== false
+        && strpos($itJatsXml, '<italic>cross-sectional study</italic>') !== false
+        && strpos($itJatsXml, '<alt-text>Grafik efektivitas Moringa oleifera pada bayi</alt-text>') !== false,
+    'JatsXmlGenerator converts <i> into <italic> in prose/subheadings/captions/keywords while keeping <alt-text> clean PCDATA'
+);
+
+$itHtml = JatsHtmlRenderer::renderFullTextHtml($itJatsXml, ['form_language_mode' => 'bilingual']);
+assertTrue(
+    strpos($itHtml, '<em>Anredera cordifolia</em>') !== false
+        && strpos($itHtml, '<em>Panthera tigris</em>') !== false
+        && strpos($itHtml, '<em>ferrum</em>') !== false
+        && strpos($itHtml, '<em>purposive sampling</em>') !== false
+        && strpos($itHtml, '<em>Moringa oleifera</em>') !== false
+        && strpos($itHtml, '<em>skin-to-skin contact</em>') !== false,
+    'JatsHtmlRenderer renders <em> across full-text body, subheadings, figure captions, and keywords'
+);
+
+// Verify GeminiRestructurer local fallback + KisiTypesetterHandler endpoint + Studio UI live italic preview wiring
+$localRestructured = GeminiRestructurer::restructureLocally($italicSampleArticle);
+assertTrue(
+    strpos((string) ($localRestructured['sections']['pendahuluan'][0]['text'] ?? ''), '<i>Panthera tigris</i>') !== false,
+    'GeminiRestructurer::restructureLocally automatically applies Latin & English italics'
+);
+$handlerLatestSrc2 = (string) file_get_contents($root . '/classes/KisiTypesetterHandler.php');
+$studioLatestSrc2 = (string) file_get_contents($root . '/templates/studioView.php');
+assertTrue(
+    strpos($handlerLatestSrc2, 'public function autoItalicize(') !== false
+        && strpos($handlerLatestSrc2, 'LatinAutoItalicizer::formatArticle(') !== false
+        && strpos($studioLatestSrc2, 'runAutoItalicizeArticle()') !== false
+        && strpos($studioLatestSrc2, 'updateLiveItalicPreview(') !== false,
+    'KisiTypesetterHandler and Studio UI wire autoItalicize endpoint and live italic preview strip'
 );
 
 if ($failures > 0) {

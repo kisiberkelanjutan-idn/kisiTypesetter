@@ -18,6 +18,7 @@ use PKP\security\Role;
 use PKP\security\Validation;
 use PKP\submissionFile\SubmissionFile;
 
+require_once __DIR__ . '/LatinAutoItalicizer.php';
 require_once __DIR__ . '/VancouverFormatter.php';
 require_once __DIR__ . '/MediaStore.php';
 require_once __DIR__ . '/ArticleStateStore.php';
@@ -390,6 +391,8 @@ class KisiTypesetterHandler extends Handler
             }
         }
 
+        $activeArticleData = LatinAutoItalicizer::formatArticle($activeArticleData);
+
         return $activeArticleData;
     }
 
@@ -467,7 +470,7 @@ class KisiTypesetterHandler extends Handler
             return;
         }
 
-        $parsed = $this->attachMediaKeys(DocxParser::parse($docxPath));
+        $parsed = $this->attachMediaKeys(LatinAutoItalicizer::formatArticle(DocxParser::parse($docxPath)));
         if ($tempToUnlink !== '' && file_exists($tempToUnlink)) {
             @unlink($tempToUnlink);
         }
@@ -643,6 +646,7 @@ class KisiTypesetterHandler extends Handler
             'suggest_footnote' => (string) $request->getUserVar('suggestFootnote') !== '0',
         ]);
         $formatted = LanguageAuditor::normalizeArticleParagraphSpaces($formatted);
+        $formatted = LatinAutoItalicizer::formatArticle($formatted);
         $savedMeta = $this->persistArticleHistory($request, $formatted, 'format_tables');
 
         echo json_encode([
@@ -674,6 +678,9 @@ class KisiTypesetterHandler extends Handler
 
         $changes = 0;
         $normalized = LanguageAuditor::normalizeArticleParagraphSpaces($articleData, $changes);
+        $italicChanges = 0;
+        $normalized = LatinAutoItalicizer::formatArticle($normalized, $italicChanges);
+        $changes += $italicChanges;
         $savedMeta = $this->persistArticleHistory($request, $normalized, 'normalize_spacing');
         echo json_encode([
             'ok' => true,
@@ -681,8 +688,43 @@ class KisiTypesetterHandler extends Handler
             'changes' => $changes,
             'saved_at' => $savedMeta['saved_at'] ?? '',
             'message' => $changes > 0
-                ? "Aturan baku spasi tunggal diterapkan pada {$changes} bidang/paragraf."
+                ? "Aturan baku spasi tunggal & auto-italic diterapkan pada {$changes} bagian/paragraf."
                 : 'Semua paragraf sudah mematuhi aturan maksimal 1 spasi tunggal.',
+        ], JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * AJAX POST: Auto-italicize scientific Latin names (animals, plants, minerals) and unassimilated English
+     * terms in Indonesian body sections per EYD V & AMA scholarly standards.
+     */
+    public function autoItalicize($args, $request)
+    {
+        if (!$this->ensureAuthorized($request)) {
+            return;
+        }
+        header('Content-Type: application/json; charset=UTF-8');
+
+        $articleData = $this->extractArticlePayload($request);
+        if (is_array($articleData)) {
+            $articleData = $this->hydrateArticleImages($articleData);
+        }
+        if (!is_array($articleData)) {
+            echo json_encode(['ok' => false, 'error' => 'Data artikel JSON tidak valid.']);
+            return;
+        }
+
+        $changes = 0;
+        $italicized = LatinAutoItalicizer::formatArticle($articleData, $changes);
+        $savedMeta = $this->persistArticleHistory($request, $italicized, 'auto_italicize');
+
+        echo json_encode([
+            'ok' => true,
+            'article' => $italicized,
+            'changes' => $changes,
+            'saved_at' => $savedMeta['saved_at'] ?? '',
+            'message' => $changes > 0
+                ? "Auto-italic diterapkan pada {$changes} bagian/paragraf (nama Latin hewan/tumbuhan/mineral & istilah Inggris dalam naskah Indonesia)."
+                : 'Semua nama ilmiah Latin dan istilah bahasa Inggris di bagian isi sudah berformat cetak miring.',
         ], JSON_UNESCAPED_UNICODE);
     }
 
@@ -964,6 +1006,7 @@ class KisiTypesetterHandler extends Handler
             return;
         }
 
+        $articleData = LatinAutoItalicizer::formatArticle($articleData);
         $this->persistArticleHistory($request, $articleData, 'generate_docx');
 
         $masterPath = $plugin->getMasterTemplatePath();
@@ -1011,6 +1054,7 @@ class KisiTypesetterHandler extends Handler
             return;
         }
 
+        $articleData = LatinAutoItalicizer::formatArticle($articleData);
         $this->persistArticleHistory($request, $articleData, 'preview_fulltext');
 
         $xmlString = JatsXmlGenerator::generate($articleData);
@@ -1045,6 +1089,7 @@ class KisiTypesetterHandler extends Handler
             return;
         }
 
+        $articleData = LatinAutoItalicizer::formatArticle($articleData);
         $this->persistArticleHistory($request, $articleData, 'generate_jats');
 
         $xmlString = JatsXmlGenerator::generate($articleData);
@@ -1104,6 +1149,7 @@ class KisiTypesetterHandler extends Handler
         }
 
         try {
+            $articleData = LatinAutoItalicizer::formatArticle($articleData);
             $eloc = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($articleData['elocation_id'] ?? ('e' . $submissionId)));
             $createdItems = [];
 

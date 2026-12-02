@@ -11,6 +11,7 @@
 namespace APP\plugins\generic\kisiTypesetter\classes;
 
 require_once __DIR__ . '/LanguageAuditor.php';
+require_once __DIR__ . '/LatinAutoItalicizer.php';
 require_once __DIR__ . '/VancouverFormatter.php';
 
 class GeminiRestructurer
@@ -24,6 +25,7 @@ class GeminiRestructurer
         if (LanguageAuditor::isNoAbstractArticleType($articleType)) {
             $articleData = VancouverFormatter::convertAllReferences($articleData);
             $articleData = LanguageAuditor::normalizeArticleParagraphSpaces($articleData);
+            $articleData = LatinAutoItalicizer::formatArticle($articleData);
             $articleData['_ai_status'] = "Kategori {$articleType} tidak menggunakan abstrak naratif (Keywords & TPB/SDGs tetap, langsung ke badan artikel).";
             return $articleData;
         }
@@ -219,6 +221,7 @@ PROMPT;
 
         $articleData = VancouverFormatter::convertAllReferences($articleData);
         $articleData = LanguageAuditor::normalizeArticleParagraphSpaces($articleData);
+        $articleData = LatinAutoItalicizer::formatArticle($articleData);
         $articleData['_ai_status'] = 'Berhasil dirapikan dengan Google Gemini AI (' . $model . ').';
         return $articleData;
     }
@@ -232,6 +235,7 @@ PROMPT;
         if (LanguageAuditor::isNoAbstractArticleType($articleType)) {
             $articleData = VancouverFormatter::convertAllReferences($articleData);
             $articleData = LanguageAuditor::normalizeArticleParagraphSpaces($articleData);
+            $articleData = LatinAutoItalicizer::formatArticle($articleData);
             $articleData['_ai_status'] = $statusMessage !== '' ? $statusMessage : "Kategori {$articleType}: langsung badan artikel (tanpa abstrak naratif).";
             return $articleData;
         }
@@ -256,6 +260,7 @@ PROMPT;
 
         $articleData = VancouverFormatter::convertAllReferences($articleData);
         $articleData = LanguageAuditor::normalizeArticleParagraphSpaces($articleData);
+        $articleData = LatinAutoItalicizer::formatArticle($articleData);
         $articleData['_ai_status'] = $statusMessage !== '' ? $statusMessage : 'Berhasil dirapikan dengan pemisah kalimat otomatis & daftar pustaka gaya Vancouver.';
         return $articleData;
     }

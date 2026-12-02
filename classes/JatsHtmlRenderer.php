@@ -353,31 +353,40 @@ class JatsHtmlRenderer
         }
 
         $kwId = [];
+        $kwIdHtml = [];
         foreach ($xpath->query('//article-meta/kwd-group[starts-with(@xml:lang,"id") or starts-with(@xml:lang,"in")]/kwd') as $k) {
             if (trim($k->textContent) !== '') {
                 $kwId[] = trim($k->textContent);
+                $kwIdHtml[] = trim(self::renderInlineContent($k));
             }
         }
         $kwEn = [];
+        $kwEnHtml = [];
         foreach ($xpath->query('//article-meta/kwd-group[starts-with(@xml:lang,"en")]/kwd') as $k) {
             if (trim($k->textContent) !== '') {
                 $kwEn[] = trim($k->textContent);
+                $kwEnHtml[] = trim(self::renderInlineContent($k));
             }
         }
         if (empty($kwId) && empty($kwEn)) {
             $untaggedKws = [];
+            $untaggedKwsHtml = [];
             foreach ($xpath->query('//article-meta/kwd-group[not(@xml:lang)]/kwd | //kwd-group[not(@xml:lang)]/kwd') as $k) {
                 if (trim($k->textContent) !== '') {
                     $untaggedKws[] = trim($k->textContent);
+                    $untaggedKwsHtml[] = trim(self::renderInlineContent($k));
                 }
             }
             if (!empty($untaggedKws)) {
                 if ($bestEnNode && !$bestIdNode) {
                     $kwEn = $untaggedKws;
+                    $kwEnHtml = $untaggedKwsHtml;
                 } elseif (strpos($rootLang, 'en') === 0) {
                     $kwEn = $untaggedKws;
+                    $kwEnHtml = $untaggedKwsHtml;
                 } else {
                     $kwId = $untaggedKws;
+                    $kwIdHtml = $untaggedKwsHtml;
                 }
             }
         }
@@ -387,6 +396,8 @@ class JatsHtmlRenderer
             'en_node' => $bestEnNode,
             'kw_id' => $kwId,
             'kw_en' => $kwEn,
+            'kw_id_html' => $kwIdHtml,
+            'kw_en_html' => $kwEnHtml,
             'root_lang' => $rootLang,
         ];
     }
@@ -465,8 +476,8 @@ class JatsHtmlRenderer
         $collected = self::collectAbstractNodesAndKeywords($xpath);
         $absIdNode = $collected['id_node'];
         $absEnNode = $collected['en_node'];
-        $kwId = $collected['kw_id'];
-        $kwEn = $collected['kw_en'];
+        $kwId = $collected['kw_id_html'] ?? $collected['kw_id'];
+        $kwEn = $collected['kw_en_html'] ?? $collected['kw_en'];
 
         $formLangMode = strtolower(trim((string) ($options['form_language_mode'] ?? 'auto')));
 
@@ -536,8 +547,8 @@ JS;
     private static function renderKeywordSdgsSummary(DOMXPath $xpath, array $options = []): string
     {
         $collected = self::collectAbstractNodesAndKeywords($xpath);
-        $kwId = array_values(array_filter($collected['kw_id'], static fn ($k) => trim((string) $k) !== ''));
-        $kwEn = array_values(array_filter($collected['kw_en'], static fn ($k) => trim((string) $k) !== ''));
+        $kwId = array_values(array_filter($collected['kw_id_html'] ?? $collected['kw_id'], static fn ($k) => trim(strip_tags((string) $k)) !== ''));
+        $kwEn = array_values(array_filter($collected['kw_en_html'] ?? $collected['kw_en'], static fn ($k) => trim(strip_tags((string) $k)) !== ''));
 
         $sdgsId = '';
         $sdgsEn = '';
@@ -580,7 +591,7 @@ JS;
                 $html .= '<p class="kisi-abs-p"' . (empty($kwId) ? ' style="margin-bottom:0;"' : '') . '>' . htmlspecialchars($sdgsId, ENT_QUOTES, 'UTF-8') . '</p>';
             }
             if (!empty($kwId)) {
-                $html .= '<p class="kisi-abs-keywords" style="margin-bottom:0;"><strong>Kata Kunci:</strong> ' . htmlspecialchars(implode('; ', $kwId) . '.', ENT_QUOTES, 'UTF-8') . '</p>';
+                $html .= '<p class="kisi-abs-keywords" style="margin-bottom:0;"><strong>Kata Kunci:</strong> ' . implode('; ', $kwId) . '.</p>';
             }
             $html .= '</div>';
         }
@@ -591,7 +602,7 @@ JS;
                 $html .= '<p class="kisi-abs-p"><em>' . htmlspecialchars($sdgsEn, ENT_QUOTES, 'UTF-8') . '</em></p>';
             }
             if (!empty($kwEn)) {
-                $html .= '<p class="kisi-abs-keywords"><em><strong>Keywords:</strong> ' . htmlspecialchars(implode('; ', $kwEn) . '.', ENT_QUOTES, 'UTF-8') . '</em></p>';
+                $html .= '<p class="kisi-abs-keywords"><em><strong>Keywords:</strong> ' . implode('; ', $kwEn) . '.</em></p>';
             }
             $html .= '</div>';
         }
@@ -678,7 +689,7 @@ JS;
 
         if (!empty($keywords)) {
             $kwLabel = $isEnglish ? 'Keywords:' : 'Kata Kunci:';
-            $kwLine = '<strong>' . $kwLabel . '</strong> ' . htmlspecialchars(implode('; ', $keywords) . '.', ENT_QUOTES, 'UTF-8');
+            $kwLine = '<strong>' . $kwLabel . '</strong> ' . implode('; ', $keywords) . '.';
             $out .= '<p class="kisi-abs-keywords">' . $wrap($kwLine) . '</p>';
         }
 
@@ -726,7 +737,7 @@ JS;
                 $t = trim($child->textContent);
                 if ($t !== '') {
                     $hClass = ($headingLevel === 2) ? 'kisi-jats-h2 article-section-title' : 'kisi-jats-h3 article-subsection-title';
-                    $html .= '<' . $hTag . ' class="' . $hClass . '">' . htmlspecialchars($t, ENT_QUOTES, 'UTF-8') . '</' . $hTag . '>';
+                    $html .= '<' . $hTag . ' class="' . $hClass . '">' . trim(self::renderInlineContent($child)) . '</' . $hTag . '>';
                 }
             } elseif ($child->localName === 'p') {
                 $pHtml = self::renderInlineContent($child);
@@ -755,8 +766,9 @@ JS;
     {
         $twId = $twNode->getAttribute('id') ?: 'T';
         $label = self::getNodeText($xpath, './label', $twNode);
-        $captionTitle = self::getNodeText($xpath, './caption/title', $twNode)
-            ?: self::getNodeText($xpath, './caption/p', $twNode);
+        $captionTitleNode = $xpath->query('./caption/title', $twNode)->item(0)
+            ?: $xpath->query('./caption/p', $twNode)->item(0);
+        $captionTitle = $captionTitleNode ? trim($captionTitleNode->textContent) : '';
 
         $html = '<figure id="kisi-table-' . htmlspecialchars($twId, ENT_QUOTES, 'UTF-8') . '" class="kisi-jats-table-wrap">';
         if ($label !== '' || $captionTitle !== '') {
@@ -764,8 +776,8 @@ JS;
             if ($label !== '') {
                 $html .= '<strong>' . htmlspecialchars(rtrim($label, '.') . '.', ENT_QUOTES, 'UTF-8') . '</strong> ';
             }
-            if ($captionTitle !== '' && strcasecmp($captionTitle, $label) !== 0) {
-                $html .= htmlspecialchars($captionTitle, ENT_QUOTES, 'UTF-8');
+            if ($captionTitleNode instanceof DOMElement && $captionTitle !== '' && strcasecmp($captionTitle, $label) !== 0) {
+                $html .= trim(self::renderInlineContent($captionTitleNode));
             }
             $html .= '</figcaption>';
         }
@@ -821,8 +833,9 @@ JS;
     private static function renderFigureElement(DOMElement $figNode, DOMXPath $xpath): string
     {
         $label = self::getNodeText($xpath, './label', $figNode);
-        $captionTitle = self::getNodeText($xpath, './caption/title', $figNode)
-            ?: self::getNodeText($xpath, './caption/p', $figNode);
+        $captionTitleNode = $xpath->query('./caption/title', $figNode)->item(0)
+            ?: $xpath->query('./caption/p', $figNode)->item(0);
+        $captionTitle = $captionTitleNode ? trim($captionTitleNode->textContent) : '';
         $altText = self::getNodeText($xpath, './alt-text', $figNode);
 
         $graphics = $xpath->query('./graphic', $figNode);
@@ -853,8 +866,8 @@ JS;
             if ($label !== '') {
                 $html .= '<strong>' . htmlspecialchars(rtrim($label, '.') . '.', ENT_QUOTES, 'UTF-8') . '</strong> ';
             }
-            if ($captionTitle !== '' && strcasecmp($captionTitle, $label) !== 0) {
-                $html .= htmlspecialchars($captionTitle, ENT_QUOTES, 'UTF-8');
+            if ($captionTitleNode instanceof DOMElement && $captionTitle !== '' && strcasecmp($captionTitle, $label) !== 0) {
+                $html .= trim(self::renderInlineContent($captionTitleNode));
             }
             $html .= '</figcaption>';
         }

@@ -720,6 +720,9 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
                 <button type="button" class="btn btn-outline btn-sm" onclick="quickOpenLanguageAudit()">
                     🔍 Audit Bahasa
                 </button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="runAutoItalicizeArticle()" title="Otomatis cetak miring (italic) nama ilmiah Latin (hewan, tumbuhan, mineral) &amp; istilah bahasa Inggris di bagian isi">
+                    ✨ Auto-Italic Latin &amp; Inggris
+                </button>
                 <button type="button" class="btn btn-ai btn-sm" onclick="runAiRestructure()">
                     ✨ AI Struktur &amp; Terjemahan
                 </button>
@@ -1010,6 +1013,9 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
                         </button>
                         <button type="button" class="btn btn-outline btn-sm" onclick="normalizeAllArticleSpacing(true)">
                             ✂️ Rapikan Spasi (&le; 1 Spasi)
+                        </button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="runAutoItalicizeArticle()" title="Otomatis cetak miring (italic) nama ilmiah Latin (hewan, tumbuhan, mineral) &amp; istilah bahasa Inggris di bagian isi">
+                            ✨ Auto-Italic Latin &amp; Inggris
                         </button>
                         <button type="button" class="btn btn-teal btn-sm" onclick="formatAllTablesHealthStandard(true)">
                             🏥 Format Semua Tabel (Standar Ilmiah Kesehatan)
@@ -2125,7 +2131,8 @@ function renderBodySectionsEditor(flashTarget = null) {
                     </div>
                     <div class="field-group" style="margin-bottom:8px;">
                         <label>Judul Gambar (Caption — otomatis di bawah gambar, bold pada "Gambar N.")</label>
-                        <input type="text" value="${escapeHtml(blk.caption || '')}" placeholder="Gambar 1. Distribusi responden berdasarkan kelompok umur" oninput="articleState.sections['${secKey}'][${bIdx}].caption = this.value">
+                        <input type="text" value="${escapeHtml(blk.caption || '')}" placeholder="Gambar 1. Distribusi responden berdasarkan kelompok umur" oninput="articleState.sections['${secKey}'][${bIdx}].caption = this.value; updateLiveItalicPreview(this, this.value)">
+                        <div class="kisi-italic-preview-slot">${buildItalicPreviewHtmlBar(blk.caption || '')}</div>
                     </div>
                     <div class="field-group" style="margin-bottom:0;">
                         <label>Teks Alternatif Gambar 1 (Alt Text — untuk aksesibilitas HTML)</label>
@@ -2134,11 +2141,13 @@ function renderBodySectionsEditor(flashTarget = null) {
                 `;
             } else if (blk.type === 'subheading' || blk.type === 'subheading_l3') {
                 item.innerHTML = blockHeaderHtml + `
-                    <input type="text" style="font-weight:700;${blk.type === 'subheading_l3' ? 'font-style:italic;' : ''}" value="${escapeHtml(blk.text || '')}" oninput="articleState.sections['${secKey}'][${bIdx}].text = this.value" onblur="this.value = normalizeParagraphSpacingJs(this.value); articleState.sections['${secKey}'][${bIdx}].text = this.value;">
+                    <input type="text" style="font-weight:700;${blk.type === 'subheading_l3' ? 'font-style:italic;' : ''}" value="${escapeHtml(blk.text || '')}" oninput="articleState.sections['${secKey}'][${bIdx}].text = this.value; updateLiveItalicPreview(this, this.value)" onblur="this.value = normalizeParagraphSpacingJs(this.value); articleState.sections['${secKey}'][${bIdx}].text = this.value; updateLiveItalicPreview(this, this.value);">
+                    <div class="kisi-italic-preview-slot">${buildItalicPreviewHtmlBar(blk.text || '')}</div>
                 `;
             } else {
                 item.innerHTML = blockHeaderHtml + `
-                    <textarea rows="3" oninput="articleState.sections['${secKey}'][${bIdx}].text = this.value" onblur="this.value = normalizeParagraphSpacingJs(this.value); articleState.sections['${secKey}'][${bIdx}].text = this.value;">${escapeHtml(blk.text || '')}</textarea>
+                    <textarea rows="3" oninput="articleState.sections['${secKey}'][${bIdx}].text = this.value; updateLiveItalicPreview(this, this.value)" onblur="this.value = normalizeParagraphSpacingJs(this.value); articleState.sections['${secKey}'][${bIdx}].text = this.value; updateLiveItalicPreview(this, this.value);">${escapeHtml(blk.text || '')}</textarea>
+                    <div class="kisi-italic-preview-slot">${buildItalicPreviewHtmlBar(blk.text || '')}</div>
                 `;
             }
 
@@ -3361,6 +3370,29 @@ async function sendParseDocxRequest(formData) {
     }
 }
 
+async function runAutoItalicizeArticle() {
+    syncStateFromInputs();
+    syncReferencesFromInput(true);
+    showToast('✨ Mendeteksi & menerapkan cetak miring Latin (hewan/tumbuhan/mineral) & bahasa Inggris...', 'info');
+    const fd = await buildArticleFormData();
+    try {
+        const res = await fetch(BASE_URL + '/autoItalicize', { method: 'POST', body: fd, credentials: 'same-origin' });
+        const data = await res.json();
+        if (data.ok && data.article) {
+            const keptMode = getActiveFormLanguageModeJs();
+            articleState = data.article;
+            articleState.form_mode = keptMode;
+            populateFormFromState();
+            markHistorySavedUi(data.saved_at || '');
+            showToast(data.message || 'Auto-italic selesai diterapkan.', 'success');
+        } else {
+            showToast(data.error || 'Gagal menerapkan auto-italic.', 'error');
+        }
+    } catch (e) {
+        showToast('Error jaringan saat menjalankan auto-italic: ' + e.message, 'error');
+    }
+}
+
 async function runAiRestructure() {
     syncStateFromInputs();
     showToast('✨ Memproses restrukturisasi abstrak & metadata dengan AI...', 'info');
@@ -3624,6 +3656,42 @@ function escapeHtml(str) {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+}
+
+function renderInlineItalicPreviewHtml(str) {
+    if (typeof str !== 'string' || str === '') return '';
+    let out = '';
+    const rx = /<(i|em)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+    let lastIdx = 0;
+    let match;
+    while ((match = rx.exec(str)) !== null) {
+        if (match.index > lastIdx) {
+            out += escapeHtml(str.slice(lastIdx, match.index));
+        }
+        out += '<em style="font-style:italic;color:#0f172a;background:#fef9c3;padding:0 3px;border-radius:3px;">' + escapeHtml(match[2]) + '</em>';
+        lastIdx = rx.lastIndex;
+    }
+    if (lastIdx < str.length) {
+        out += escapeHtml(str.slice(lastIdx));
+    }
+    return out;
+}
+
+function buildItalicPreviewHtmlBar(str) {
+    if (typeof str !== 'string' || !/<(?:i|em)\b[^>]*>[\s\S]*?<\/(?:i|em)>/i.test(str)) {
+        return '';
+    }
+    return '<div class="kisi-italic-live-preview" style="margin-top:5px;padding:6px 10px;border-radius:6px;background:#f8fafc;border:1px dashed #cbd5e1;font-size:12.5px;line-height:1.5;color:#334155;">'
+        + '<span style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.03em;margin-right:6px;">Pratinjau Cetak Miring:</span>'
+        + renderInlineItalicPreviewHtml(str)
+        + '</div>';
+}
+
+function updateLiveItalicPreview(el, text) {
+    if (!el || !el.parentElement) return;
+    const host = el.parentElement.querySelector('.kisi-italic-preview-slot');
+    if (!host) return;
+    host.innerHTML = buildItalicPreviewHtmlBar(text || '');
 }
 
 document.addEventListener('DOMContentLoaded', () => {

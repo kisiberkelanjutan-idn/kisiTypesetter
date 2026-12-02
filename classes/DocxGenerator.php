@@ -10,6 +10,7 @@ namespace APP\plugins\generic\kisiTypesetter\classes;
 
 require_once __DIR__ . '/DocxParser.php';
 require_once __DIR__ . '/HealthTableFormatter.php';
+require_once __DIR__ . '/LatinAutoItalicizer.php';
 require_once __DIR__ . '/LatinTermFormatter.php';
 require_once __DIR__ . '/LanguageAuditor.php';
 require_once __DIR__ . '/VancouverFormatter.php';
@@ -37,6 +38,7 @@ class DocxGenerator
         }
 
         $data = LanguageAuditor::normalizeArticleParagraphSpaces($data);
+        $data = LatinAutoItalicizer::formatArticle($data);
 
         // English terms are italic inside Indonesian prose; an English-only
         // article must not come out entirely italic.
@@ -209,13 +211,13 @@ class DocxGenerator
             $titleId = trim($data['title_id'] ?? '');
             $titleEn = trim($data['title_en'] ?? '');
             if ($titleId === '' && $titleEn !== '') {
-                $titleCell->appendChild(self::createStyledPara($dom, $titleEn, ['sz' => '28', 'bold' => true]));
+                $titleCell->appendChild(self::createStyledPara($dom, $titleEn, ['sz' => '28', 'bold' => true, 'latinAuto' => true, 'englishAuto' => false]));
                 $titleCell->appendChild(self::createStyledPara($dom, '', ['sz' => '28', 'bold' => true]));
             } else {
-                $titleCell->appendChild(self::createStyledPara($dom, $titleId, ['sz' => '28', 'bold' => true]));
+                $titleCell->appendChild(self::createStyledPara($dom, $titleId, ['sz' => '28', 'bold' => true, 'latinAuto' => true, 'englishAuto' => false]));
                 $titleCell->appendChild(self::createStyledPara($dom, '', ['sz' => '28', 'bold' => true]));
                 if ($titleEn !== '') {
-                    $titleCell->appendChild(self::createStyledPara($dom, $titleEn, ['sz' => '28', 'italic' => true]));
+                    $titleCell->appendChild(self::createStyledPara($dom, $titleEn, ['sz' => '28', 'italic' => true, 'latinAuto' => true, 'englishAuto' => false]));
                     $titleCell->appendChild(self::createStyledPara($dom, '', ['sz' => '28', 'italic' => true]));
                 }
             }
@@ -366,12 +368,12 @@ class DocxGenerator
                     }
                     if ($sdgsEn !== '') {
                         $enNoAbsCell->appendChild(self::createStyledPara($dom, 'Contribution to Sustainable Development Goals (SDGs)', ['bold' => true, 'italic' => true, 'jc' => 'both']));
-                        $enNoAbsCell->appendChild(self::createStyledPara($dom, $sdgsEn, ['italic' => true, 'jc' => 'both']));
+                        $enNoAbsCell->appendChild(self::createStyledPara($dom, $sdgsEn, ['italic' => true, 'jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                     }
                     if ($kwEn !== '') {
                         $pKwEn = self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']);
                         $pKwEn->appendChild(self::createRun($dom, 'Keywords', ['bold' => true, 'italic' => true]));
-                        $pKwEn->appendChild(self::createRun($dom, ': ' . $kwEn . '.', ['italic' => true]));
+                        self::appendLatinRuns($dom, $pKwEn, ': ' . $kwEn . '.', ['italic' => true], false);
                         $enNoAbsCell->appendChild($pKwEn);
                     }
                     $enNoAbsCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
@@ -452,7 +454,7 @@ class DocxGenerator
                 if ($kwId !== '') {
                     $pKwId = self::createStyledPara($dom, '', ['jc' => 'both']);
                     $pKwId->appendChild(self::createRun($dom, 'Kata Kunci', ['bold' => true]));
-                    self::appendLatinRuns($dom, $pKwId, ': ' . $kwId . '.', []);
+                    self::appendLatinRuns($dom, $pKwId, ': ' . $kwId . '.', [], false);
                     $abIdCell->appendChild($pKwId);
                     $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
@@ -504,25 +506,25 @@ class DocxGenerator
             $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
 
             $abEnCell->appendChild(self::createStyledPara($dom, 'Introduction and Methods', ['bold' => true, 'italic' => true, 'jc' => 'both']));
-            $abEnCell->appendChild(self::createStyledPara($dom, $imEn, ['italic' => true, 'jc' => 'both']));
+            $abEnCell->appendChild(self::createStyledPara($dom, $imEn, ['italic' => true, 'jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
             $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
 
             if ($resEn !== '') {
                 $abEnCell->appendChild(self::createStyledPara($dom, 'Results', ['bold' => true, 'italic' => true, 'jc' => 'both']));
-                $abEnCell->appendChild(self::createStyledPara($dom, $resEn, ['italic' => true, 'jc' => 'both']));
+                $abEnCell->appendChild(self::createStyledPara($dom, $resEn, ['italic' => true, 'jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                 $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
             }
 
             if ($concEn !== '') {
                 $abEnCell->appendChild(self::createStyledPara($dom, 'Conclusions and Recommendations', ['bold' => true, 'italic' => true, 'jc' => 'both']));
-                $abEnCell->appendChild(self::createStyledPara($dom, $concEn, ['italic' => true, 'jc' => 'both']));
+                $abEnCell->appendChild(self::createStyledPara($dom, $concEn, ['italic' => true, 'jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                 $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
             }
 
             if ($kwEn !== '') {
                 $pKwEn = self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']);
                 $pKwEn->appendChild(self::createRun($dom, 'Keywords', ['bold' => true, 'italic' => true]));
-                $pKwEn->appendChild(self::createRun($dom, ': ' . $kwEn . '.', ['italic' => true]));
+                self::appendLatinRuns($dom, $pKwEn, ': ' . $kwEn . '.', ['italic' => true], false);
                 $abEnCell->appendChild($pKwEn);
                 $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
             }
@@ -533,7 +535,7 @@ class DocxGenerator
                     'Contribution to Sustainable Development Goals (SDGs)',
                     ['bold' => true, 'italic' => true, 'jc' => 'both']
                 ));
-                $abEnCell->appendChild(self::createStyledPara($dom, $sdgsEn, ['italic' => true, 'jc' => 'both']));
+                $abEnCell->appendChild(self::createStyledPara($dom, $sdgsEn, ['italic' => true, 'jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                 $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
             }
         }
@@ -1120,11 +1122,11 @@ class DocxGenerator
         $pPr->appendChild($jc);
 
         $p->appendChild($pPr);
-        $p->appendChild(self::createRun($dom, $text, [
+        self::appendLatinRuns($dom, $p, $text, [
             'bold' => true,
             'italic' => $isLevel3,
             'noFont' => true,
-        ]));
+        ]);
         return $p;
     }
 
@@ -1562,16 +1564,42 @@ class DocxGenerator
         if ($text === '') {
             return;
         }
-        if (!empty($opts['italic'])) {
-            $parent->appendChild(self::createRun($dom, $text, $opts));
-            return;
-        }
-        foreach (LatinTermFormatter::split($text, $withEnglish) as $segment) {
-            $runOpts = $opts;
-            if ($segment['italic']) {
-                $runOpts['italic'] = true;
+        $baseItalic = !empty($opts['italic']);
+        foreach (LatinAutoItalicizer::splitInlineItalicSegments($text) as $seg) {
+            $segText = (string) ($seg['text'] ?? '');
+            if ($segText === '') {
+                continue;
             }
-            $parent->appendChild(self::createRun($dom, $segment['text'], $runOpts));
+            if (!empty($seg['italic'])) {
+                $runOpts = $opts;
+                if ($baseItalic) {
+                    $runOpts['italic'] = false;
+                    $runOpts['reverseItalic'] = true;
+                } else {
+                    $runOpts['italic'] = true;
+                }
+                $parent->appendChild(self::createRun($dom, $segText, $runOpts));
+                continue;
+            }
+            if ($baseItalic) {
+                // Keep outer italic runs (English abstracts / Heading3), applying Reverse Italics only on nested Latin terms
+                foreach (LatinTermFormatter::split($segText, false) as $segment) {
+                    $runOpts = $opts;
+                    if ($segment['italic']) {
+                        $runOpts['italic'] = false;
+                        $runOpts['reverseItalic'] = true;
+                    }
+                    $parent->appendChild(self::createRun($dom, $segment['text'], $runOpts));
+                }
+                continue;
+            }
+            foreach (LatinTermFormatter::split($segText, $withEnglish) as $segment) {
+                $runOpts = $opts;
+                if ($segment['italic']) {
+                    $runOpts['italic'] = true;
+                }
+                $parent->appendChild(self::createRun($dom, $segment['text'], $runOpts));
+            }
         }
     }
 
@@ -1603,6 +1631,13 @@ class DocxGenerator
         if (!empty($opts['italic'])) {
             $rPr->appendChild($dom->createElementNS(self::NS_W, 'w:i'));
             $rPr->appendChild($dom->createElementNS(self::NS_W, 'w:iCs'));
+        } elseif (!empty($opts['reverseItalic'])) {
+            $iOff = $dom->createElementNS(self::NS_W, 'w:i');
+            $iOff->setAttribute('w:val', '0');
+            $rPr->appendChild($iOff);
+            $iCsOff = $dom->createElementNS(self::NS_W, 'w:iCs');
+            $iCsOff->setAttribute('w:val', '0');
+            $rPr->appendChild($iCsOff);
         }
 
         if (!empty($opts['sz'])) {

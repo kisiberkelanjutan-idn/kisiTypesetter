@@ -492,7 +492,25 @@ class LanguageAuditor
                 $issues = array_merge($issues, self::checkSingleSpaceRule($text, 'id', $fieldPath, $fieldLabel));
             }
 
-            // 2. Identify parenthetical spans (...) so English biomedical terms inside Indonesian text are checked against English!
+            // 2. Identify inline italic spans (<i>...</i> or <em>...</em>), HTML tag brackets, and parenthetical spans (...)
+            $tagRanges = [];
+            $italicRanges = [];
+            if (preg_match_all('#<\s*(/?)\s*(?:i|em)\b[^>]*>#iu', $text, $tm, PREG_OFFSET_CAPTURE)) {
+                $openStart = null;
+                foreach ($tm[0] as $idx => $tagMatch) {
+                    $tStart = $tagMatch[1];
+                    $tEnd = $tStart + strlen($tagMatch[0]);
+                    $tagRanges[] = [$tStart, $tEnd];
+                    $isClose = ($tm[1][$idx][0] ?? '') === '/';
+                    if (!$isClose && $openStart === null) {
+                        $openStart = $tEnd;
+                    } elseif ($isClose && $openStart !== null) {
+                        $italicRanges[] = [$openStart, $tStart];
+                        $openStart = null;
+                    }
+                }
+            }
+
             $parenRanges = [];
             if (preg_match_all('/\(([^()]{3,90})\)/u', $text, $pm, PREG_OFFSET_CAPTURE)) {
                 foreach ($pm[1] as $m) {
@@ -509,6 +527,25 @@ class LanguageAuditor
                     $token = $match[0];
                     $offset = $match[1];
                     $lower = mb_strtolower($token, 'UTF-8');
+
+                    $inTag = false;
+                    foreach ($tagRanges as $tr) {
+                        if ($offset >= $tr[0] && $offset < $tr[1]) {
+                            $inTag = true;
+                            break;
+                        }
+                    }
+                    if ($inTag) {
+                        continue;
+                    }
+
+                    $inItalicSpan = false;
+                    foreach ($italicRanges as $ir) {
+                        if ($offset >= $ir[0] && $offset < $ir[1]) {
+                            $inItalicSpan = true;
+                            break;
+                        }
+                    }
 
                     if (self::shouldSkipToken($token, $lower, $text, $offset, $ignoreSet)) {
                         continue;
@@ -527,6 +564,18 @@ class LanguageAuditor
                         $enIss = self::checkSingleEnglishToken($token, $lower, $text, $offset, $fieldPath, $fieldLabel);
                         if ($enIss !== null) {
                             $issues[] = $enIss;
+                        }
+                        continue;
+                    }
+
+                    // Tokens inside explicit <i>...</i> / <em>...</em> (Latin names, minerals, foreign terms)
+                    // should not be flagged as Indonesian KBBI typos; only check AMA English spelling if applicable.
+                    if ($inItalicSpan) {
+                        if (isset(self::$enNonStandardMap[$lower])) {
+                            $enIss = self::checkSingleEnglishToken($token, $lower, $text, $offset, $fieldPath, $fieldLabel);
+                            if ($enIss !== null) {
+                                $issues[] = $enIss;
+                            }
                         }
                         continue;
                     }
@@ -998,6 +1047,72 @@ class LanguageAuditor
     }
 
     /**
+     * Check whether an Indonesian token is valid strictly against KBBI/Hunspell ID corpus (without English medical terms)
+     * so unassimilated English medical terms can be auto-italicized cleanly under EYD V.
+     */
+    public static function isStrictIndonesianWord(string $lower): bool
+    {
+        self::ensureLexiconsLoaded(self::getLexiconDir());
+        if (isset(self::$idWordMap[$lower])) {
+            return true;
+        }
+        if (strpos($lower, '-') !== false) {
+            $parts = explode('-', $lower);
+            $allId = !empty($parts);
+            foreach ($parts as $part) {
+                if ($part === '') {
+                    continue;
+                }
+                if (!self::isStrictIndonesianWord($part)) {
+                    $allId = false;
+                    break;
+                }
+            }
+            if ($allId) {
+                return true;
+            }
+        }
+        return self::checkIndonesianMorphology($lower, false);
+    }
+
+    /**
+     * Check whether a token exists in the loaded SCOWL US English corpus (with regular inflection support).
+     */
+    public static function isStrictEnglishDictionaryWord(string $lower): bool
+    {
+        self::ensureLexiconsLoaded(self::getLexiconDir());
+        if (isset(self::$enWordMap[$lower])) {
+            return true;
+        }
+        if (strpos($lower, '-') !== false) {
+            $parts = explode('-', $lower);
+            $allEn = !empty($parts);
+            foreach ($parts as $part) {
+                if ($part === '') {
+                    continue;
+                }
+                if (!self::isStrictEnglishDictionaryWord($part)) {
+                    $allEn = false;
+                    break;
+                }
+            }
+            if ($allEn) {
+                return true;
+            }
+        }
+        $suffixes = ['s', 'es', 'ed', 'd', 'ing', 'ly', 'er', 'est', 'ness', 'ment', 'ity'];
+        foreach ($suffixes as $sx) {
+            if (str_ends_with($lower, $sx) && strlen($lower) - strlen($sx) >= 3) {
+                $stem = substr($lower, 0, -strlen($sx));
+                if (isset(self::$enWordMap[$stem]) || isset(self::$enWordMap[$stem . 'e'])) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Check whether an Indonesian token is valid via KBBI lookup, medical whitelist, or morphological derivation
      */
     public static function isValidIndonesianToken(string $lower): bool
@@ -1030,7 +1145,7 @@ class LanguageAuditor
     /**
      * Strip valid KBBI VI / Tata Bahasa Baku Indonesian prefixes, suffixes, and particles
      */
-    private static function checkIndonesianMorphology(string $word): bool
+    private static function checkIndonesianMorphology(string $word, bool $includeMedical = true): bool
     {
         if (strlen($word) < 4) {
             return false;
@@ -1043,7 +1158,7 @@ class LanguageAuditor
             if (str_ends_with($word, $pt) && strlen($word) - strlen($pt) >= 3) {
                 $stem = substr($word, 0, -strlen($pt));
                 $suffixCandidates[] = $stem;
-                if (isset(self::$idWordMap[$stem]) || isset(self::$medicalMap[$stem])) {
+                if (isset(self::$idWordMap[$stem]) || ($includeMedical && isset(self::$medicalMap[$stem]))) {
                     return true;
                 }
             }
@@ -1056,7 +1171,7 @@ class LanguageAuditor
                 if (str_ends_with($cand, $ds) && strlen($cand) - strlen($ds) >= 3) {
                     $s2 = substr($cand, 0, -strlen($ds));
                     $expanded[] = $s2;
-                    if (isset(self::$idWordMap[$s2]) || isset(self::$medicalMap[$s2])) {
+                    if (isset(self::$idWordMap[$s2]) || ($includeMedical && isset(self::$medicalMap[$s2]))) {
                         return true;
                     }
                 }
@@ -1067,12 +1182,12 @@ class LanguageAuditor
         foreach (array_unique($expanded) as $cand) {
             $roots = self::generateIndonesianPrefixRoots($cand);
             foreach ($roots as $root) {
-                if (isset(self::$idWordMap[$root]) || isset(self::$medicalMap[$root])) {
+                if (isset(self::$idWordMap[$root]) || ($includeMedical && isset(self::$medicalMap[$root]))) {
                     return true;
                 }
                 // Handle second prefix layer e.g. di-per-oleh, mem-per-oleh, ter-se-but, ke-tidak-seimbang-an
                 foreach (self::generateIndonesianPrefixRoots($root) as $r2) {
-                    if (isset(self::$idWordMap[$r2]) || isset(self::$medicalMap[$r2])) {
+                    if (isset(self::$idWordMap[$r2]) || ($includeMedical && isset(self::$medicalMap[$r2]))) {
                         return true;
                     }
                 }

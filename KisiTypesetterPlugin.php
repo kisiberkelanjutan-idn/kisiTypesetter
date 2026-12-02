@@ -84,6 +84,7 @@ class KisiTypesetterPlugin extends GenericPlugin
     {
         require_once($this->getPluginPath() . '/classes/HealthTableFormatter.php');
         require_once($this->getPluginPath() . '/classes/LatinTermFormatter.php');
+        require_once($this->getPluginPath() . '/classes/LatinAutoItalicizer.php');
         require_once($this->getPluginPath() . '/classes/LanguageAuditor.php');
         require_once($this->getPluginPath() . '/classes/VancouverFormatter.php');
         require_once($this->getPluginPath() . '/classes/MediaStore.php');

@@ -10,6 +10,7 @@
 namespace APP\plugins\generic\kisiTypesetter\classes;
 
 require_once __DIR__ . '/HealthTableFormatter.php';
+require_once __DIR__ . '/LatinAutoItalicizer.php';
 require_once __DIR__ . '/LatinTermFormatter.php';
 require_once __DIR__ . '/LanguageAuditor.php';
 require_once __DIR__ . '/VancouverFormatter.php';
@@ -28,6 +29,7 @@ class JatsXmlGenerator
     public static function generate(array $data): string
     {
         $data = LanguageAuditor::normalizeArticleParagraphSpaces($data);
+        $data = LatinAutoItalicizer::formatArticle($data);
 
         $imp = new \DOMImplementation();
         $dtd = $imp->createDocumentType(
@@ -136,13 +138,19 @@ class JatsXmlGenerator
         $titleEn = trim((string) ($data['title_en'] ?? ''));
         $tg = $dom->createElement('title-group');
         if ($isEnglishOnly || ($titleId === '' && $titleEn !== '')) {
-            $tg->appendChild($dom->createElement('article-title', $titleEn !== '' ? $titleEn : $titleId));
+            $atEl = $dom->createElement('article-title');
+            self::appendProse($dom, $atEl, $titleEn !== '' ? $titleEn : $titleId, false);
+            $tg->appendChild($atEl);
         } else {
-            $tg->appendChild($dom->createElement('article-title', $titleId));
+            $atEl = $dom->createElement('article-title');
+            self::appendProse($dom, $atEl, $titleId, false);
+            $tg->appendChild($atEl);
             if ($titleEn !== '') {
                 $ttg = $dom->createElement('trans-title-group');
                 $ttg->setAttribute('xml:lang', 'en');
-                $ttg->appendChild($dom->createElement('trans-title', $titleEn));
+                $ttEl = $dom->createElement('trans-title');
+                self::appendProse($dom, $ttEl, $titleEn, false);
+                $ttg->appendChild($ttEl);
                 $tg->appendChild($ttg);
             }
         }
@@ -426,7 +434,9 @@ class JatsXmlGenerator
             $kwgId->setAttribute('xml:lang', 'id');
             $kwgId->appendChild($dom->createElement('title', 'Kata Kunci'));
             foreach ($kwIdList as $kw) {
-                $kwgId->appendChild($dom->createElement('kwd', rtrim($kw, '.')));
+                $kwdEl = $dom->createElement('kwd');
+                self::appendProse($dom, $kwdEl, rtrim($kw, '.'), false);
+                $kwgId->appendChild($kwdEl);
             }
             $am->appendChild($kwgId);
         }
@@ -438,7 +448,9 @@ class JatsXmlGenerator
             $kwgEn->setAttribute('xml:lang', 'en');
             $kwgEn->appendChild($dom->createElement('title', 'Keywords'));
             foreach ($kwEnList as $kw) {
-                $kwgEn->appendChild($dom->createElement('kwd', rtrim($kw, '.')));
+                $kwdEl = $dom->createElement('kwd');
+                self::appendProse($dom, $kwdEl, rtrim($kw, '.'), false);
+                $kwgEn->appendChild($kwdEl);
             }
             $am->appendChild($kwgEn);
         }
@@ -461,7 +473,7 @@ class JatsXmlGenerator
                     }
                     $cm = $dom->createElement('custom-meta');
                     $cm->appendChild($dom->createElement('meta-name', $metaPair[0]));
-                    $cm->appendChild($dom->createElement('meta-value', $metaPair[1]));
+                    $cm->appendChild($dom->createElement('meta-value', LatinAutoItalicizer::stripInlineTags($metaPair[1])));
                     $cmg->appendChild($cm);
                 }
                 $am->appendChild($cmg);
@@ -522,7 +534,9 @@ class JatsXmlGenerator
                     if ($subTitle !== '') {
                         $currentSubSec = $dom->createElement('sec');
                         $currentSubSec->setAttribute('id', $baseId . '-' . $subCounter++);
-                        $currentSubSec->appendChild($dom->createElement('title', $subTitle));
+                        $subTitleEl = $dom->createElement('title');
+                        self::appendProse($dom, $subTitleEl, $subTitle);
+                        $currentSubSec->appendChild($subTitleEl);
                         $rootSec->appendChild($currentSubSec);
                         $currentSubSecL3 = null;
                         $subL3Counter = 1;
@@ -534,7 +548,9 @@ class JatsXmlGenerator
                         $parentId = $parentSec->getAttribute('id') ?: $baseId;
                         $currentSubSecL3 = $dom->createElement('sec');
                         $currentSubSecL3->setAttribute('id', $parentId . '-' . $subL3Counter++);
-                        $currentSubSecL3->appendChild($dom->createElement('title', $subTitle));
+                        $subTitleEl = $dom->createElement('title');
+                        self::appendProse($dom, $subTitleEl, $subTitle);
+                        $currentSubSecL3->appendChild($subTitleEl);
                         $parentSec->appendChild($currentSubSecL3);
                     }
                 } elseif ($bType === 'table') {
@@ -775,7 +791,7 @@ class JatsXmlGenerator
             $fig->appendChild($captionEl);
         }
 
-        $altText = $alt !== '' ? $alt : $titleStr;
+        $altText = LatinAutoItalicizer::stripInlineTags($alt !== '' ? $alt : $titleStr);
         if ($altText !== '') {
             $fig->appendChild($dom->createElement('alt-text', $altText));
         }
@@ -808,13 +824,25 @@ class JatsXmlGenerator
         if ($text === '') {
             return;
         }
-        foreach (LatinTermFormatter::split($text, $withEnglish) as $segment) {
-            if ($segment['italic']) {
+        foreach (LatinAutoItalicizer::splitInlineItalicSegments($text) as $seg) {
+            $segText = (string) ($seg['text'] ?? '');
+            if ($segText === '') {
+                continue;
+            }
+            if (!empty($seg['italic'])) {
                 $italicEl = $dom->createElement('italic');
-                $italicEl->appendChild($dom->createTextNode($segment['text']));
+                $italicEl->appendChild($dom->createTextNode($segText));
                 $parent->appendChild($italicEl);
-            } else {
-                $parent->appendChild($dom->createTextNode($segment['text']));
+                continue;
+            }
+            foreach (LatinTermFormatter::split($segText, $withEnglish) as $segment) {
+                if ($segment['italic']) {
+                    $italicEl = $dom->createElement('italic');
+                    $italicEl->appendChild($dom->createTextNode($segment['text']));
+                    $parent->appendChild($italicEl);
+                } else {
+                    $parent->appendChild($dom->createTextNode($segment['text']));
+                }
             }
         }
     }

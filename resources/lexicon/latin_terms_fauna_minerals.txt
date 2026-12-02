@@ -1,0 +1,118 @@
+# Supplemental Latin terms for animals (fauna), Indonesian medicinal flora,
+# pharmacopoeial & Latin mineral compounds, and clinical/anatomical phrases.
+# Merged automatically by LatinTermFormatter via latin_terms*.txt.
+
+# --- Terrestrial & Laboratory Animals (Fauna) ---
+Panthera tigris
+Panthera pardus
+Pongo pygmaeus
+Macaca fascicularis
+Rattus norvegicus
+Mus musculus
+Oryctolagus cuniculus
+Cavia porcellus
+Mesocricetus auratus
+Gallus gallus
+Coturnix japonica
+Bos taurus
+Bubalus bubalis
+Capra hircus
+Ovis aries
+Sus scrofa
+Equus caballus
+Canis lupus
+Felis catus
+Danio rerio
+Channa striata
+Clarias gariepinus
+Cyprinus carpio
+Pangasius hypophthalmus
+Anguilla bicolor
+Drosophila melanogaster
+Caenorhabditis elegans
+Xenopus laevis
+Apis mellifera
+Trigona itama
+Bombyx mori
+Eisenia fetida
+Lumbricus rubellus
+Hirudo medicinalis
+
+# --- Additional Indonesian Medicinal Flora & Abbreviations ---
+Anredera cordifolia
+Stelechocarpus burahol
+Elephantopus scaber
+Orthosiphon stamineus
+Piper crocatum
+Phaleria macrocarpa
+Garcinia atroviridis
+Curcuma domestica
+Momordica charantia
+Sauropus androgynus
+Coleus amboinicus
+Plectranthus amboinicus
+Trigonella foenum-graecum
+Nigella sativa
+Hibiscus rosa-sinensis
+Tamarindus indica
+Clinacanthus nutans
+Strobilanthes crispus
+Leucaena leucocephala
+Jatropha curcas
+Mimusops elengi
+Terminalia catappa
+A. cordifolia
+P. crocatum
+M. charantia
+S. androgynus
+C. domestica
+
+# --- Latin Pharmacopoeial & Chemical Mineral Nomenclature ---
+ferrum
+cuprum
+zincum
+hydrargyrum
+bismuthum
+stannum
+antimonium
+natrii chloridum
+natrii bicarbonas
+natrii citras
+calcarea carbonica
+calcarea phosphorica
+calcarea fluorica
+kalii permanganas
+kalii chloridum
+kalii iodidum
+magnesii sulfas
+magnesii oxidum
+calcii carbonas
+calcii gluconas
+ferri sulfas
+ferri fumaras
+zinci sulfas
+zinci oxidum
+cupri sulfas
+bismuthi subnitras
+aluminii hydroxidum
+silicea
+kaolinum
+bolus alba
+calamina
+
+# --- Clinical, Anatomical & Obstetric Latin Phrases ---
+lochia rubra
+lochia serosa
+lochia alba
+vernix caseosa
+linea nigra
+chloasma gravidarum
+striae gravidarum
+caput succedaneum
+foramen ovale
+ductus arteriosus
+corpus luteum
+corpus albicans
+vasa vasorum
+flora normalis
+nomen nudum
