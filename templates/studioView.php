@@ -82,7 +82,9 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             --kisi-navy-soft: #163756;
             --kisi-blue: #1d4ed8;
             --kisi-teal: #0f766e;
-            --kisi-bg: #f1f5f9;
+            --kisi-teal-soft: #f0fdfa;
+            --kisi-bg: #f8fafc;
+            --kisi-bg-subtle: #f1f5f9;
             --kisi-card: #ffffff;
             --kisi-border: #e2e8f0;
             --kisi-border-strong: #cbd5e1;
@@ -96,7 +98,7 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
             background: var(--kisi-bg);
             color: var(--kisi-text);
-            padding-bottom: 78px;
+            padding-bottom: 84px;
             font-size: 13px;
             -webkit-font-smoothing: antialiased;
         }
@@ -107,19 +109,20 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             background: rgba(11, 31, 51, 0.96);
             backdrop-filter: blur(8px);
             color: #fff;
-            padding: 10px 20px;
+            padding: 8px 24px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
-            gap: 10px;
+            gap: 12px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-            box-shadow: 0 2px 12px rgba(15, 23, 42, 0.16);
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
         }
         .topbar-title {
             display: flex;
             align-items: center;
             gap: 10px;
+            min-width: 0;
         }
         .topbar-logo {
             width: 28px;
@@ -129,26 +132,65 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             padding: 2px;
             object-fit: contain;
             box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+            flex-shrink: 0;
         }
         .topbar-title h1 {
             margin: 0;
-            font-size: 16px;
+            font-size: 15px;
             font-weight: 700;
             letter-spacing: -0.01em;
+            white-space: nowrap;
+        }
+        .topbar-article-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+            min-width: 0;
+        }
+        .topbar-article-sub {
+            font-size: 11px;
+            color: #cbd5e1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 460px;
         }
         .topbar-title span.badge {
-            background: rgba(56, 189, 248, 0.18);
-            border: 1px solid rgba(56, 189, 248, 0.35);
-            color: #bae6fd;
+            background: rgba(20, 184, 166, 0.22);
+            border: 1px solid rgba(45, 212, 191, 0.42);
+            color: #99f6e4;
             padding: 2px 9px;
             border-radius: 999px;
             font-size: 11px;
             font-weight: 600;
+            white-space: nowrap;
+        }
+        .topbar-save-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 600;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #e2e8f0;
+        }
+        .topbar-save-pill.is-saved {
+            background: rgba(16, 185, 129, 0.2);
+            border-color: rgba(52, 211, 153, 0.45);
+            color: #a7f3d0;
+        }
+        .topbar-save-pill.is-dirty {
+            background: rgba(245, 158, 11, 0.24);
+            border-color: rgba(251, 191, 36, 0.5);
+            color: #fde68a;
         }
         .topbar-actions {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 8px;
             flex-wrap: wrap;
         }
         .btn-topbar {
@@ -168,26 +210,26 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         }
         .btn-topbar:hover { background: rgba(255, 255, 255, 0.18); }
         .container {
-            max-width: 1520px;
-            margin: 12px auto;
-            padding: 0 16px;
+            max-width: 1440px;
+            margin: 16px auto;
+            padding: 0 24px;
         }
         .card {
             background: var(--kisi-card);
             border: 1px solid var(--kisi-border);
             border-radius: 12px;
-            padding: 14px 16px;
-            margin-bottom: 12px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 10px rgba(15, 23, 42, 0.02);
+            padding: 16px 20px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
         }
-        .card-compact { padding: 11px 14px; }
+        .card-compact { padding: 14px 18px; }
         .card-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
             gap: 8px;
-            margin-bottom: 10px;
+            margin-bottom: 12px;
             padding-bottom: 8px;
             border-bottom: 1px solid var(--kisi-border);
         }
@@ -217,21 +259,83 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             gap: 8px;
         }
         .studio-layout {
+            display: block;
+        }
+        .meta-two-col {
             display: grid;
-            grid-template-columns: 345px 1fr;
-            gap: 12px;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
             align-items: start;
         }
-        .sidebar-sticky {
-            position: sticky;
-            top: 62px;
-            max-height: calc(100vh - 134px);
-            overflow-y: auto;
-            scrollbar-width: thin;
+        .lang-toggle-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: var(--kisi-bg-subtle);
+            border: 1px solid var(--kisi-border);
+            border-radius: 8px;
+            padding: 3px;
         }
+        .lang-toggle-btn {
+            padding: 4px 10px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--kisi-muted);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .lang-toggle-btn:hover { color: var(--kisi-navy); }
+        .lang-toggle-btn.active {
+            background: #ffffff;
+            color: var(--kisi-teal);
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+        }
+        body[data-lang-view="id"] .lang-panel-en { display: none !important; }
+        body[data-lang-view="en"] .lang-panel-id { display: none !important; }
+        body[data-lang-view="id"] .lang-single-grid,
+        body[data-lang-view="en"] .lang-single-grid { grid-template-columns: 1fr !important; }
+        .sub-tabs {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 14px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--kisi-border);
+        }
+        .sub-tab-pills {
+            display: inline-flex;
+            gap: 6px;
+            background: var(--kisi-bg-subtle);
+            padding: 4px;
+            border-radius: 8px;
+            border: 1px solid var(--kisi-border);
+        }
+        .sub-tab-btn {
+            padding: 6px 14px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--kisi-muted);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .sub-tab-btn:hover { color: var(--kisi-navy); }
+        .sub-tab-btn.active {
+            background: var(--kisi-teal);
+            color: #ffffff;
+            box-shadow: 0 1px 3px rgba(15, 118, 110, 0.25);
+        }
+        .sub-pane { display: none; }
+        .sub-pane.active { display: block; }
         @media (max-width: 1080px) {
-            .grid-selector, .studio-layout { grid-template-columns: 1fr; }
-            .sidebar-sticky { position: static; max-height: none; }
+            .grid-selector, .meta-two-col { grid-template-columns: 1fr; }
         }
         label {
             display: flex;
@@ -333,28 +437,31 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         .btn-xs { padding: 2px 7px; font-size: 11px; line-height: 1.3; border-radius: 5px; }
         .tabs {
             display: flex;
-            gap: 4px;
-            background: #f1f5f9;
-            padding: 4px;
-            border-radius: 9px;
+            gap: 6px;
+            background: var(--kisi-bg-subtle);
+            padding: 5px;
+            border-radius: 10px;
             border: 1px solid var(--kisi-border);
-            margin-bottom: 12px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
         }
         .tab-btn {
-            padding: 6px 12px;
+            flex: 1 1 auto;
+            padding: 8px 14px;
             background: transparent;
             border: none;
-            border-radius: 7px;
+            border-radius: 8px;
             font-size: 12.5px;
-            font-weight: 600;
+            font-weight: 700;
             color: var(--kisi-muted);
             cursor: pointer;
+            text-align: center;
             transition: all 0.15s ease;
         }
-        .tab-btn:hover { color: var(--kisi-navy); background: rgba(255, 255, 255, 0.55); }
+        .tab-btn:hover { color: var(--kisi-navy); background: rgba(255, 255, 255, 0.65); }
         .tab-btn.active {
             background: #ffffff;
-            color: var(--kisi-blue);
+            color: var(--kisi-teal);
             box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
         }
         .tab-pane { display: none; }
@@ -525,16 +632,16 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             bottom: 0;
             left: 0;
             right: 0;
-            background: rgba(255, 255, 255, 0.94);
-            backdrop-filter: blur(8px);
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(10px);
             border-top: 1px solid var(--kisi-border);
-            padding: 9px 20px;
+            padding: 8px 24px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
-            gap: 10px;
-            box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+            gap: 8px;
+            box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.07);
             z-index: 999;
         }
         .status-toast { padding: 5px 11px; border-radius: 6px; font-size: 12px; font-weight: 600; display: none; }
@@ -553,17 +660,30 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         }
     </style>
 </head>
-<body>
+<body data-lang-view="id">
 
 <div class="topbar">
     <div class="topbar-title">
         <?php if ($studioFaviconUrl !== ''): ?>
             <img src="<?php echo htmlspecialchars($studioFaviconUrl, ENT_QUOTES, 'UTF-8'); ?>" alt="Kisi Berkelanjutan" class="topbar-logo">
         <?php endif; ?>
-        <h1>Kisi Berkelanjutan Typesetter</h1>
-        <span class="badge">OJS 3.5 · JATS XML &amp; DOCX</span>
+        <div class="topbar-article-meta">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h1>Kisi Berkelanjutan Typesetter</h1>
+                <span class="badge">OJS 3.5 · JATS XML &amp; DOCX</span>
+            </div>
+            <div class="topbar-article-sub">
+                <?php
+                $topbarSubId = (int) ($defaultArticle['submission_id'] ?? 0);
+                $topbarTitle = trim((string) ($defaultArticle['title_id'] ?: ($defaultArticle['title_en'] ?? '')));
+                $topbarJournal = trim((string) ($defaultArticle['journal_short_footer'] ?? 'OJS Studio'));
+                echo htmlspecialchars($topbarJournal . ($topbarSubId > 0 ? ' · #' . $topbarSubId : '') . ($topbarTitle !== '' ? ' — ' . mb_strimwidth($topbarTitle, 0, 72, '...') : ''), ENT_QUOTES, 'UTF-8');
+                ?>
+            </div>
+        </div>
     </div>
     <div class="topbar-actions">
+        <span id="topbarSaveStatus" class="topbar-save-pill" title="Status penyimpanan riwayat artikel">● Siap</span>
         <button type="button" class="btn-topbar" onclick="toggleSettingsDrawer()">
             ⚙️ Pengaturan AI &amp; Jurnal
         </button>
@@ -716,16 +836,8 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
                 </label>
             </div>
 
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-outline btn-sm" onclick="quickOpenLanguageAudit()">
-                    🔍 Audit Bahasa
-                </button>
-                <button type="button" class="btn btn-outline btn-sm" onclick="runAutoItalicizeArticle()" title="Otomatis cetak miring (italic) nama ilmiah Latin (hewan, tumbuhan, mineral) &amp; istilah bahasa Inggris di bagian isi">
-                    ✨ Auto-Italic Latin &amp; Inggris
-                </button>
-                <button type="button" class="btn btn-ai btn-sm" onclick="runAiRestructure()">
-                    ✨ AI Struktur &amp; Terjemahan
-                </button>
+            <div style="font-size:11.5px;color:var(--kisi-muted);">
+                ✨ Aksi cepat (Audit Bahasa, Auto-Italic, AI Struktur, DOCX &amp; JATS XML) tersedia di bilah aksi bawah layar.
             </div>
         </div>
         <div id="historyStatusBar" style="margin-top:8px;padding:7px 10px;border-radius:7px;background:#f8fafc;border:1px solid var(--kisi-border);display:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;">
@@ -737,299 +849,324 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         </div>
     </div>
 
-    <!-- Step 2: Interactive Workbench & Compact Editor -->
+    <!-- Step 2: 4-Tab Interactive Workbench -->
     <div class="studio-layout">
-
-        <!-- Left Column: Sticky Compact Metadata Sidebar -->
-        <div class="card card-compact sidebar-sticky">
-            <div class="card-header" style="margin-bottom:8px;padding-bottom:6px;">
-                <h2>📌 Metadata &amp; Sidebar</h2>
-                <button type="button" class="btn btn-outline btn-xs" onclick="rebuildApaCitation()" title="Susun ulang sitasi APA dari judul, penulis, volume &amp; URL">🔄 Rakit Sitasi</button>
-            </div>
-
-            <details class="meta-group" open>
-                <summary>1. Kategori, Edisi &amp; Tautan</summary>
-                <div class="meta-group-body">
-                    <div class="row-65-35">
-                        <div class="field-group">
-                            <label>Kategori Artikel</label>
-                            <select id="f_article_type_preset" onchange="onArticleTypePresetChange()">
-                                <option value="ORIGINAL ARTICLE">ORIGINAL ARTICLE</option>
-                                <option value="COMMUNITY SERVICE ARTICLES">COMMUNITY SERVICE ARTICLES</option>
-                                <option value="REVIEW ARTICLE">REVIEW ARTICLE</option>
-                                <option value="DATA REPORT">DATA REPORT (Tanpa Abstrak Naratif)</option>
-                                <option value="LETTER">LETTER (Tanpa Abstrak Naratif)</option>
-                                <option value="CASE REPORT">CASE REPORT</option>
-                                <option value="SHORT COMMUNICATION">SHORT COMMUNICATION</option>
-                                <option value="CUSTOM">Kustom (Manual)...</option>
-                            </select>
-                            <input type="text" id="f_article_type" style="margin-top:5px;display:none;" placeholder="Ketik kategori..." oninput="syncStateFromInputs(); applyArticleTypeLayoutMode();">
-                        </div>
-                        <div class="field-group">
-                            <label>ID (e-ID)</label>
-                            <input type="text" id="f_elocation_id" placeholder="e32" oninput="syncStateFromInputs()">
-                        </div>
-                    </div>
-
-                    <div class="row-3">
-                        <div class="field-group">
-                            <label>Volume</label>
-                            <input type="text" id="f_volume" oninput="syncStateFromInputs(); applyVolumeTemplateMode();">
-                        </div>
-                        <div class="field-group">
-                            <label>Nomor</label>
-                            <input type="text" id="f_issue_number" oninput="syncStateFromInputs();">
-                        </div>
-                        <div class="field-group">
-                            <label>Tahun</label>
-                            <input type="text" id="f_copyright_year" oninput="syncStateFromInputs();">
-                        </div>
-                    </div>
-
-                    <div id="volumeTemplateModeBadge" style="font-size:11px;font-weight:600;padding:4px 8px;border-radius:6px;margin:-4px 0 8px;background:#f1f5f9;color:#334155;"></div>
-
-                    <div id="vol3DatesRow" class="row-2" style="display:none;">
-                        <div class="field-group">
-                            <label>Received <span class="hint">(Vol 3+)</span></label>
-                            <input type="text" id="f_received_date" placeholder="August 11, 2026" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)">
-                        </div>
-                        <div class="field-group">
-                            <label>Accepted <span class="hint">(Vol 3+)</span></label>
-                            <input type="text" id="f_accepted_date" placeholder="September 25, 2026" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)">
-                        </div>
-                    </div>
-
-                    <div class="row-2">
-                        <div class="field-group">
-                            <label>Published</label>
-                            <input type="text" id="f_published_date" placeholder="March 30, 2024" oninput="syncStateFromInputs()">
-                        </div>
-                        <div class="field-group">
-                            <label>
-                                <span>Footer Edisi <span class="hint">(Bulan ID)</span></span>
-                                <button type="button" class="btn btn-outline btn-xs" onclick="rebuildFooterIssueLine()" title="Susun footer edisi berbahasa Indonesia">↻ ID</button>
-                            </label>
-                            <input type="text" id="f_footer_issue_line" placeholder="Volume 3 Nomor 3, Juli-September 2026" oninput="syncStateFromInputs()" onblur="normalizeFooterMonthsInput(this)">
-                        </div>
-                    </div>
-
-                    <div class="row-2">
-                        <div class="field-group">
-                            <label>DOI</label>
-                            <input type="text" id="f_doi" placeholder="10.5281/zenodo..." oninput="syncStateFromInputs()">
-                        </div>
-                        <div class="field-group">
-                            <label>URL Artikel</label>
-                            <input type="text" id="f_article_url" oninput="syncStateFromInputs()">
-                        </div>
-                    </div>
-                </div>
-            </details>
-
-            <details class="meta-group" open>
-                <summary>2. Editorial &amp; Sitasi</summary>
-                <div class="meta-group-body">
-                    <div class="field-group">
-                        <label>Review Editor <span class="hint">(OJS Subject)</span></label>
-                        <textarea id="f_review_editor" rows="2" placeholder="Nama Editor (Afiliasi)" oninput="syncStateFromInputs()"></textarea>
-                    </div>
-
-                    <div class="field-group">
-                        <label>
-                            <span>Sitasi Artikel <span class="hint">(Sidebar Metadata)</span></span>
-                            <button type="button" class="btn btn-outline btn-xs" onclick="rebuildApaCitation()">↻ Auto</button>
-                        </label>
-                        <textarea id="f_citation" rows="2" oninput="syncStateFromInputs()"></textarea>
-                    </div>
-                </div>
-            </details>
-
-            <details class="meta-group" open>
-                <summary>3. Funding, Konflik &amp; Contributor Roles</summary>
-                <div class="meta-group-body">
-                    <div class="field-group">
-                        <label>Funding</label>
-                        <input type="text" id="f_funding" oninput="syncStateFromInputs()">
-                    </div>
-                    <div class="field-group">
-                        <label>Competing Interests</label>
-                        <input type="text" id="f_competing_interests" oninput="syncStateFromInputs()">
-                    </div>
-                    <div class="field-group" id="vol3ContribRolesGroup" style="display:none;">
-                        <label>
-                            <span>Contributor’s Roles <span class="hint">(Vol 3+)</span></span>
-                            <button type="button" class="btn btn-outline btn-xs" onclick="rebuildContributorRolesDefault()">↻ Inisial</button>
-                        </label>
-                        <textarea id="f_contributor_roles" rows="2" placeholder="ARAP (Conceptualization, Methodology, Writing – Original Draft Preparation), ..." oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
-                    </div>
-                    <div class="field-group" id="retypesetNoteGroup">
-                        <label>Catatan Re-typeset 2026 <span class="hint" id="retypesetNoteHint">(Vol 1–2 Arsip)</span></label>
-                        <textarea id="f_retypeset_note" rows="2" oninput="syncStateFromInputs()"></textarea>
-                    </div>
-                </div>
-            </details>
-        </div>
-
-        <!-- Right Column: Main Article Content -->
         <div class="card card-compact">
-            <div class="card-header" style="margin-bottom:8px;padding-bottom:6px;">
-                <h2>📝 Editor Naskah, Abstrak &amp; Struktur (DOCX + JATS XML)</h2>
-            </div>
 
-            <!-- Article Titles (Always show both ID & EN in Studio so DOCX/PDF parser & exporter retain bilingual titles) -->
-            <div id="titleFieldsRow" class="row-2">
-                <div class="field-group" id="titleIdGroup">
-                    <label id="titleIdLabel"><?php echo $initialEnOnly ? 'Judul Artikel (Indonesia — Bold 14pt · Khusus DOCX/PDF)' : 'Judul Artikel (Indonesia — Bold 14pt)'; ?></label>
-                    <textarea id="f_title_id" rows="2" placeholder="Judul Bahasa Indonesia (tercetak Bold di atas Judul Bahasa Inggris pada file DOCX/PDF)..." oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
-                </div>
-                <div class="field-group" id="titleEnGroup">
-                    <label id="titleEnLabel"><?php echo $initialEnOnly ? 'Judul Artikel (Inggris — Italic 14pt · PDF &amp; JATS XML)' : 'Judul Artikel (Inggris — Italic 14pt)'; ?></label>
-                    <textarea id="f_title_en" rows="2" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
-                </div>
-            </div>
-
-            <!-- Authors & Corresponding Strip (Compact) -->
-            <div class="field-group" style="margin-top:4px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:8px;flex-wrap:wrap;">
-                    <label style="margin:0;">Penulis &amp; Afiliasi <span class="hint">(Afiliasi identik otomatis digabung nomornya)</span></label>
-                    <button type="button" class="btn btn-outline btn-xs" onclick="addAuthorRow()">+ Penulis</button>
-                </div>
-                <div id="authorsContainer"></div>
-                <div id="affDeduplicationPreview" class="aff-preview-box"></div>
-            </div>
-
-            <div class="row-2" style="margin-top:6px;background:#f8fafc;padding:7px 9px;border-radius:7px;border:1px solid var(--kisi-border);">
-                <div class="field-group" style="margin-bottom:0;">
-                    <label>Penulis Koresponden (*)</label>
-                    <input type="text" id="f_corresponding_name" placeholder="Nama lengkap..." oninput="syncStateFromInputs()">
-                </div>
-                <div class="field-group" style="margin-bottom:0;">
-                    <label>Email Koresponden</label>
-                    <input type="text" id="f_corresponding_email" placeholder="email@institusi.ac.id" oninput="syncStateFromInputs()">
-                </div>
-            </div>
-
-            <!-- Content Tabs -->
-            <div class="tabs" style="margin-top:12px;flex-wrap:wrap;">
-                <button type="button" class="tab-btn active" data-tab="tab-abstracts" onclick="switchTab('tab-abstracts', this)">
-                    ABSTRAK
+            <!-- 4 Primary Workbench Tabs -->
+            <div class="tabs" role="tablist">
+                <button type="button" class="tab-btn active" data-tab="tab-metadata" onclick="switchTab('tab-metadata', this)">
+                    1. Metadata &amp; Kepengaruhan
                 </button>
-                <button type="button" class="tab-btn" data-tab="tab-body" onclick="switchTab('tab-body', this)">
-                    ISI ARTIKEL
+                <button type="button" class="tab-btn" data-tab="tab-abstracts-body" onclick="switchTab('tab-abstracts-body', this)">
+                    2. Abstrak &amp; Subbagian Artikel
                 </button>
                 <button type="button" class="tab-btn" data-tab="tab-references" onclick="switchTab('tab-references', this)">
-                    SUMBER PUSTAKA
+                    3. SUMBER PUSTAKA &amp; Media
                 </button>
-                <button type="button" class="tab-btn" data-tab="tab-fulltext-preview" onclick="switchTab('tab-fulltext-preview', this); loadFullTextDigestPreview();">
-                    PRATINJAU
-                </button>
-                <button type="button" class="tab-btn" data-tab="tab-language-audit" onclick="switchTab('tab-language-audit', this)">
-                    AUDIT BAHASA (experimental)
+                <button type="button" class="tab-btn" data-tab="tab-preview-audit" onclick="switchTab('tab-preview-audit', this); loadFullTextDigestPreview();">
+                    4. Pratinjau &amp; Produksi
                 </button>
             </div>
 
-            <!-- TAB 1: Bilingual Structured Abstracts -->
-            <div id="tab-abstracts" class="tab-pane active">
-                <div id="noAbstractNotice" style="display:none;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;padding:10px 12px;border-radius:8px;margin-bottom:10px;font-size:12.5px;">
-                    📄 <strong>Mode <span id="noAbstractCatLabel">DATA REPORT / LETTER</span>:</strong>
-                    Sesuai template resmi, abstrak naratif <em>ABSTRAK</em>/<em>ABSTRACT</em> tidak dicetak pada DOCX maupun JATS XML.
-                    Namun kolom <strong>Kata Kunci / Keywords</strong> dan <strong>Kontribusi TPB/SDGs</strong> tetap <strong>wajib diisi</strong> dan akan tercetak.
-                    Isi naskah utama di <strong>Tab ISI ARTIKEL</strong>.
+            <!-- PRIMARY TAB 1: Metadata & Authorship -->
+            <div id="tab-metadata" class="tab-pane active">
+                <div class="card-header" style="margin-bottom:12px;">
+                    <h2>📌 Metadata Naskah, Judul &amp; Kepengaruhan</h2>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <div class="lang-toggle-bar" aria-label="Pilih bahasa formulir">
+                            <button type="button" class="lang-toggle-btn active" data-lang-choice="id" onclick="setStudioLangView('id')">🇮🇩 Indonesia</button>
+                            <button type="button" class="lang-toggle-btn" data-lang-choice="en" onclick="setStudioLangView('en')">🇬🇧 English</button>
+                            <button type="button" class="lang-toggle-btn" data-lang-choice="both" onclick="setStudioLangView('both')">🌐 ID + EN</button>
+                        </div>
+                        <button type="button" class="btn btn-outline btn-xs" onclick="rebuildApaCitation()" title="Susun ulang sitasi APA dari judul, penulis, volume &amp; URL">🔄 Rakit Sitasi</button>
+                    </div>
                 </div>
-                <div id="abstractInputsGrid" class="row-2">
-                    <!-- Indonesian Abstract (Always visible in Studio for DOCX/PDF rendering) -->
-                    <div id="abstractIdCard" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid var(--kisi-border);">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap;">
-                            <h3 style="margin:0;font-size:13px;color:var(--kisi-navy);">🇮🇩 ABSTRAK &amp; SDGs (Indonesia — <span id="abstractIdRoleHint"><?php echo $initialEnOnly ? 'Khusus DOCX/PDF' : 'PDF &amp; JATS XML'; ?></span>)</h3>
-                            <span id="idAbsWordCount" class="word-badge">0 kata</span>
-                        </div>
-                        <div class="abstract-only-fields">
-                            <div class="field-group">
-                                <label>Pendahuluan dan Metode</label>
-                                <textarea id="f_ab_id_pm" rows="4" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+
+                <!-- Article Titles (Language-toggled for 50% cleaner vertical height; DOM inputs stay mounted) -->
+                <div id="titleFieldsRow" class="row-2 lang-single-grid" style="margin-bottom:14px;">
+                    <div class="field-group lang-panel-id" id="titleIdGroup">
+                        <label id="titleIdLabel"><?php echo $initialEnOnly ? 'Judul Artikel (Indonesia — Bold 14pt · Khusus DOCX/PDF)' : 'Judul Artikel (Indonesia — Bold 14pt)'; ?></label>
+                        <textarea id="f_title_id" rows="2" placeholder="Judul Bahasa Indonesia (tercetak Bold di atas Judul Bahasa Inggris pada file DOCX/PDF)..." oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                    </div>
+                    <div class="field-group lang-panel-en" id="titleEnGroup">
+                        <label id="titleEnLabel"><?php echo $initialEnOnly ? 'Judul Artikel (Inggris — Italic 14pt · PDF &amp; JATS XML)' : 'Judul Artikel (Inggris — Italic 14pt)'; ?></label>
+                        <textarea id="f_title_en" rows="2" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                    </div>
+                </div>
+
+                <div class="meta-two-col">
+                    <!-- Left Half: Authors & Corresponding -->
+                    <div style="background:#f8fafc;border:1px solid var(--kisi-border);border-radius:10px;padding:12px 14px;">
+                        <div class="field-group" style="margin-top:0;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+                                <label style="margin:0;">👥 Penulis &amp; Afiliasi <span class="hint">(Afiliasi identik otomatis digabung nomornya)</span></label>
+                                <button type="button" class="btn btn-outline btn-xs" onclick="addAuthorRow()">+ Penulis</button>
                             </div>
-                            <div class="field-group">
-                                <label>Hasil</label>
-                                <textarea id="f_ab_id_hasil" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
-                            </div>
-                            <div class="field-group">
-                                <label id="lbl_ab_id_kes">Kesimpulan dan Saran</label>
-                                <textarea id="f_ab_id_kes" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
-                            </div>
+                            <div id="authorsContainer"></div>
+                            <div id="affDeduplicationPreview" class="aff-preview-box"></div>
                         </div>
-                        <div class="field-group">
-                            <label>Kata Kunci <span class="hint">(Pisah titik koma ;)</span></label>
-                            <input type="text" id="f_keywords_id" placeholder="Sosial budaya; Pemberian ASI" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)">
-                        </div>
-                        <div class="field-group" id="vol3SdgsIdGroup" style="display:none;margin-bottom:0;">
-                            <label>Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs) <span class="hint">(Vol 2+ / Letter)</span></label>
-                            <textarea id="f_sdgs_id" rows="2" placeholder="Penelitian ini berkontribusi pada pencapaian Tujuan Pembangunan Berkelanjutan (TPB/SDGs)..." oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+
+                        <div class="row-2" style="margin-top:10px;background:#ffffff;padding:10px;border-radius:8px;border:1px solid var(--kisi-border);">
+                            <div class="field-group" style="margin-bottom:0;">
+                                <label>Penulis Koresponden (*)</label>
+                                <input type="text" id="f_corresponding_name" placeholder="Nama lengkap..." oninput="syncStateFromInputs()">
+                            </div>
+                            <div class="field-group" style="margin-bottom:0;">
+                                <label>Email Koresponden</label>
+                                <input type="text" id="f_corresponding_email" placeholder="email@institusi.ac.id" oninput="syncStateFromInputs()">
+                            </div>
                         </div>
                     </div>
 
-                    <!-- English Abstract -->
-                    <div id="abstractEnCard" style="background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid var(--kisi-border);">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                            <h3 id="abstractEnHeading" style="margin:0;font-size:13px;color:var(--kisi-navy);"><?php echo $initialEnOnly ? '🇬🇧 ABSTRACT (English — PDF &amp; JATS XML)' : '🇬🇧 ABSTRACT (English — Italic)'; ?></h3>
-                            <span id="enAbsWordCount" class="word-badge">0 words</span>
-                        </div>
-                        <div class="abstract-only-fields">
-                            <div class="field-group">
-                                <label>Introduction and Methods</label>
-                                <textarea id="f_ab_en_im" rows="4" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                    <!-- Right Half: Structured Metadata Accordions -->
+                    <div>
+                        <details class="meta-group" open>
+                            <summary>1. Kategori, Edisi &amp; Tautan</summary>
+                            <div class="meta-group-body">
+                                <div class="row-65-35">
+                                    <div class="field-group">
+                                        <label>Kategori Artikel</label>
+                                        <select id="f_article_type_preset" onchange="onArticleTypePresetChange()">
+                                            <option value="ORIGINAL ARTICLE">ORIGINAL ARTICLE</option>
+                                            <option value="COMMUNITY SERVICE ARTICLES">COMMUNITY SERVICE ARTICLES</option>
+                                            <option value="REVIEW ARTICLE">REVIEW ARTICLE</option>
+                                            <option value="DATA REPORT">DATA REPORT (Tanpa Abstrak Naratif)</option>
+                                            <option value="LETTER">LETTER (Tanpa Abstrak Naratif)</option>
+                                            <option value="CASE REPORT">CASE REPORT</option>
+                                            <option value="SHORT COMMUNICATION">SHORT COMMUNICATION</option>
+                                            <option value="CUSTOM">Kustom (Manual)...</option>
+                                        </select>
+                                        <input type="text" id="f_article_type" style="margin-top:5px;display:none;" placeholder="Ketik kategori..." oninput="syncStateFromInputs(); applyArticleTypeLayoutMode();">
+                                    </div>
+                                    <div class="field-group">
+                                        <label>ID (e-ID)</label>
+                                        <input type="text" id="f_elocation_id" placeholder="e32" oninput="syncStateFromInputs()">
+                                    </div>
+                                </div>
+
+                                <div class="row-3">
+                                    <div class="field-group">
+                                        <label>Volume</label>
+                                        <input type="text" id="f_volume" oninput="syncStateFromInputs(); applyVolumeTemplateMode();">
+                                    </div>
+                                    <div class="field-group">
+                                        <label>Nomor</label>
+                                        <input type="text" id="f_issue_number" oninput="syncStateFromInputs();">
+                                    </div>
+                                    <div class="field-group">
+                                        <label>Tahun</label>
+                                        <input type="text" id="f_copyright_year" oninput="syncStateFromInputs();">
+                                    </div>
+                                </div>
+
+                                <div id="volumeTemplateModeBadge" style="font-size:11px;font-weight:600;padding:4px 8px;border-radius:6px;margin:-4px 0 8px;background:#f1f5f9;color:#334155;"></div>
+
+                                <div id="vol3DatesRow" class="row-2" style="display:none;">
+                                    <div class="field-group">
+                                        <label>Received <span class="hint">(Vol 3+)</span></label>
+                                        <input type="text" id="f_received_date" placeholder="August 11, 2026" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)">
+                                    </div>
+                                    <div class="field-group">
+                                        <label>Accepted <span class="hint">(Vol 3+)</span></label>
+                                        <input type="text" id="f_accepted_date" placeholder="September 25, 2026" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)">
+                                    </div>
+                                </div>
+
+                                <div class="row-2">
+                                    <div class="field-group">
+                                        <label>Published</label>
+                                        <input type="text" id="f_published_date" placeholder="March 30, 2024" oninput="syncStateFromInputs()">
+                                    </div>
+                                    <div class="field-group">
+                                        <label>
+                                            <span>Footer Edisi <span class="hint">(Bulan ID)</span></span>
+                                            <button type="button" class="btn btn-outline btn-xs" onclick="rebuildFooterIssueLine()" title="Susun footer edisi berbahasa Indonesia">↻ ID</button>
+                                        </label>
+                                        <input type="text" id="f_footer_issue_line" placeholder="Volume 3 Nomor 3, Juli-September 2026" oninput="syncStateFromInputs()" onblur="normalizeFooterMonthsInput(this)">
+                                    </div>
+                                </div>
+
+                                <div class="row-2">
+                                    <div class="field-group">
+                                        <label>DOI</label>
+                                        <input type="text" id="f_doi" placeholder="10.5281/zenodo..." oninput="syncStateFromInputs()">
+                                    </div>
+                                    <div class="field-group">
+                                        <label>URL Artikel</label>
+                                        <input type="text" id="f_article_url" oninput="syncStateFromInputs()">
+                                    </div>
+                                </div>
                             </div>
-                            <div class="field-group">
-                                <label>Results</label>
-                                <textarea id="f_ab_en_res" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                        </details>
+
+                        <details class="meta-group" open>
+                            <summary>2. Editorial &amp; Sitasi</summary>
+                            <div class="meta-group-body">
+                                <div class="field-group">
+                                    <label>Review Editor <span class="hint">(OJS Subject)</span></label>
+                                    <textarea id="f_review_editor" rows="2" placeholder="Nama Editor (Afiliasi)" oninput="syncStateFromInputs()"></textarea>
+                                </div>
+
+                                <div class="field-group">
+                                    <label>
+                                        <span>Sitasi Artikel <span class="hint">(Sidebar Metadata)</span></span>
+                                        <button type="button" class="btn btn-outline btn-xs" onclick="rebuildApaCitation()">↻ Auto</button>
+                                    </label>
+                                    <textarea id="f_citation" rows="2" oninput="syncStateFromInputs()"></textarea>
+                                </div>
                             </div>
-                            <div class="field-group">
-                                <label id="lbl_ab_en_conc">Conclusions and Recommendations</label>
-                                <textarea id="f_ab_en_conc" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                        </details>
+
+                        <details class="meta-group">
+                            <summary>3. Funding, Konflik &amp; Contributor Roles</summary>
+                            <div class="meta-group-body">
+                                <div class="field-group">
+                                    <label>Funding</label>
+                                    <input type="text" id="f_funding" oninput="syncStateFromInputs()">
+                                </div>
+                                <div class="field-group">
+                                    <label>Competing Interests</label>
+                                    <input type="text" id="f_competing_interests" oninput="syncStateFromInputs()">
+                                </div>
+                                <div class="field-group" id="vol3ContribRolesGroup" style="display:none;">
+                                    <label>
+                                        <span>Contributor’s Roles <span class="hint">(Vol 3+)</span></span>
+                                        <button type="button" class="btn btn-outline btn-xs" onclick="rebuildContributorRolesDefault()">↻ Inisial</button>
+                                    </label>
+                                    <textarea id="f_contributor_roles" rows="2" placeholder="ARAP (Conceptualization, Methodology, Writing – Original Draft Preparation), ..." oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                                </div>
+                                <div class="field-group" id="retypesetNoteGroup">
+                                    <label>Catatan Re-typeset 2026 <span class="hint" id="retypesetNoteHint">(Vol 1–2 Arsip)</span></label>
+                                    <textarea id="f_retypeset_note" rows="2" oninput="syncStateFromInputs()"></textarea>
+                                </div>
                             </div>
-                        </div>
-                        <div class="field-group">
-                            <label>Keywords <span class="hint">(Separate with ;)</span></label>
-                            <input type="text" id="f_keywords_en" placeholder="Breastfeeding; Socio-cultural" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)">
-                        </div>
-                        <div class="field-group" id="vol3SdgsEnGroup" style="display:none;margin-bottom:0;">
-                            <label>Contribution to Sustainable Development Goals (SDGs) <span class="hint">(Vol 2+ / Letter — Italic)</span></label>
-                            <textarea id="f_sdgs_en" rows="2" placeholder="This study contributes to achieving the Sustainable Development Goals (SDGs)..." oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
-                        </div>
+                        </details>
                     </div>
                 </div>
             </div>
 
-            <!-- TAB 2: Main Body Sections & Tables -->
-            <div id="tab-body" class="tab-pane">
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;background:#f8fafc;border:1px solid #cbd5e1;padding:10px 14px;border-radius:8px;">
-                    <div style="font-size:12.5px;color:#334155;">
-                        💡 <strong>Atur Urutan &amp; Level Manual:</strong> Seret ikon <strong>⋮⋮</strong> atau klik tombol <strong>▲ / ▼</strong> untuk menggeser blok naik-turun maupun lintas bab (<em id="bodySectionFlowHint">PENDAHULUAN ↔ METODE ↔ HASIL ↔ PEMBAHASAN ↔ KESIMPULAN</em>). Gunakan dropdown <strong>Level Blok</strong> untuk ubah <em>Paragraf ↔ Sub-Judul</em>.
+            <!-- PRIMARY TAB 2: Abstracts & Body Sections -->
+            <div id="tab-abstracts-body" class="tab-pane">
+                <div class="sub-tabs">
+                    <div class="sub-tab-pills">
+                        <button type="button" class="sub-tab-btn active" data-subtab="tab-abstracts" onclick="switchSubTab('tab-abstracts-body', 'tab-abstracts', this)">
+                            📝 Abstrak 3 Bagian &amp; TPB/SDGs
+                        </button>
+                        <button type="button" class="sub-tab-btn" data-subtab="tab-body" onclick="switchSubTab('tab-abstracts-body', 'tab-body', this)">
+                            📑 Subbagian Isi Artikel &amp; Tabel
+                        </button>
                     </div>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                        <button type="button" id="btnMergePembahasanToHasil" class="btn btn-outline btn-sm" style="display:none;" onclick="mergePembahasanIntoHasilPembahasan()">
-                            📥 Gabungkan Pembahasan ke Hasil &amp; Pembahasan
-                        </button>
-                        <button type="button" id="btnMergeImradToBody" class="btn btn-outline btn-sm" style="display:none;" onclick="mergeImradSectionsIntoDirectBody()">
-                            📥 Gabungkan IMRaD ke Badan Artikel Langsung
-                        </button>
-                        <button type="button" id="btnToggleOptionalImrad" class="btn btn-outline btn-sm" style="display:none;" onclick="toggleOptionalImradSections()">
-                            ➕ Bagian IMRaD Opsional
-                        </button>
-                        <button type="button" class="btn btn-outline btn-sm" onclick="normalizeAllArticleSpacing(true)">
-                            ✂️ Rapikan Spasi (&le; 1 Spasi)
-                        </button>
-                        <button type="button" class="btn btn-outline btn-sm" onclick="runAutoItalicizeArticle()" title="Otomatis cetak miring (italic) nama ilmiah Latin (hewan, tumbuhan, mineral) &amp; istilah bahasa Inggris di bagian isi">
-                            ✨ Auto-Italic Latin &amp; Inggris
-                        </button>
-                        <button type="button" class="btn btn-teal btn-sm" onclick="formatAllTablesHealthStandard(true)">
-                            🏥 Format Semua Tabel (Standar Ilmiah Kesehatan)
-                        </button>
+                    <div class="lang-toggle-bar" aria-label="Pilih bahasa abstrak">
+                        <button type="button" class="lang-toggle-btn active" data-lang-choice="id" onclick="setStudioLangView('id')">🇮🇩 Indonesia</button>
+                        <button type="button" class="lang-toggle-btn" data-lang-choice="en" onclick="setStudioLangView('en')">🇬🇧 English</button>
+                        <button type="button" class="lang-toggle-btn" data-lang-choice="both" onclick="setStudioLangView('both')">🌐 ID + EN</button>
                     </div>
                 </div>
-                <div id="bodySectionsContainer"></div>
+
+                <!-- Sub-pane A: Bilingual Structured Abstracts -->
+                <div id="tab-abstracts" class="sub-pane active">
+                    <div id="noAbstractNotice" style="display:none;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;padding:10px 12px;border-radius:8px;margin-bottom:10px;font-size:12.5px;">
+                        📄 <strong>Mode <span id="noAbstractCatLabel">DATA REPORT / LETTER</span>:</strong>
+                        Sesuai template resmi, abstrak naratif <em>ABSTRAK</em>/<em>ABSTRACT</em> tidak dicetak pada DOCX maupun JATS XML.
+                        Namun kolom <strong>Kata Kunci / Keywords</strong> dan <strong>Kontribusi TPB/SDGs</strong> tetap <strong>wajib diisi</strong> dan akan tercetak.
+                        Isi naskah utama di sub-tab <strong>Subbagian Isi Artikel &amp; Tabel</strong>.
+                    </div>
+                    <div id="abstractInputsGrid" class="row-2 lang-single-grid">
+                        <!-- Indonesian Abstract -->
+                        <div id="abstractIdCard" class="lang-panel-id" style="background:#f8fafc;padding:12px 14px;border-radius:10px;border:1px solid var(--kisi-border);">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap;">
+                                <h3 style="margin:0;font-size:13px;color:var(--kisi-navy);">🇮🇩 ABSTRAK &amp; SDGs (Indonesia — <span id="abstractIdRoleHint"><?php echo $initialEnOnly ? 'Khusus DOCX/PDF' : 'PDF &amp; JATS XML'; ?></span>)</h3>
+                                <span id="idAbsWordCount" class="word-badge">0 kata</span>
+                            </div>
+                            <div class="abstract-only-fields">
+                                <div class="field-group">
+                                    <label>Pendahuluan dan Metode</label>
+                                    <textarea id="f_ab_id_pm" rows="4" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                                </div>
+                                <div class="field-group">
+                                    <label>Hasil</label>
+                                    <textarea id="f_ab_id_hasil" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                                </div>
+                                <div class="field-group">
+                                    <label id="lbl_ab_id_kes">Kesimpulan dan Saran</label>
+                                    <textarea id="f_ab_id_kes" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                                </div>
+                            </div>
+                            <div class="field-group">
+                                <label>Kata Kunci <span class="hint">(Pisah titik koma ;)</span></label>
+                                <input type="text" id="f_keywords_id" placeholder="Sosial budaya; Pemberian ASI" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)">
+                            </div>
+                            <div class="field-group" id="vol3SdgsIdGroup" style="display:none;margin-bottom:0;">
+                                <label>Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs) <span class="hint">(Vol 2+ / Letter)</span></label>
+                                <textarea id="f_sdgs_id" rows="2" placeholder="Penelitian ini berkontribusi pada pencapaian Tujuan Pembangunan Berkelanjutan (TPB/SDGs)..." oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- English Abstract -->
+                        <div id="abstractEnCard" class="lang-panel-en" style="background:#f8fafc;padding:12px 14px;border-radius:10px;border:1px solid var(--kisi-border);">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                                <h3 id="abstractEnHeading" style="margin:0;font-size:13px;color:var(--kisi-navy);"><?php echo $initialEnOnly ? '🇬🇧 ABSTRACT (English — PDF &amp; JATS XML)' : '🇬🇧 ABSTRACT (English — Italic)'; ?></h3>
+                                <span id="enAbsWordCount" class="word-badge">0 words</span>
+                            </div>
+                            <div class="abstract-only-fields">
+                                <div class="field-group">
+                                    <label>Introduction and Methods</label>
+                                    <textarea id="f_ab_en_im" rows="4" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                                </div>
+                                <div class="field-group">
+                                    <label>Results</label>
+                                    <textarea id="f_ab_en_res" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                                </div>
+                                <div class="field-group">
+                                    <label id="lbl_ab_en_conc">Conclusions and Recommendations</label>
+                                    <textarea id="f_ab_en_conc" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                                </div>
+                            </div>
+                            <div class="field-group">
+                                <label>Keywords <span class="hint">(Separate with ;)</span></label>
+                                <input type="text" id="f_keywords_en" placeholder="Breastfeeding; Socio-cultural" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)">
+                            </div>
+                            <div class="field-group" id="vol3SdgsEnGroup" style="display:none;margin-bottom:0;">
+                                <label>Contribution to Sustainable Development Goals (SDGs) <span class="hint">(Vol 2+ / Letter — Italic)</span></label>
+                                <textarea id="f_sdgs_en" rows="2" placeholder="This study contributes to achieving the Sustainable Development Goals (SDGs)..." oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sub-pane B: Main Body Sections & Tables -->
+                <div id="tab-body" class="sub-pane">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;background:#f8fafc;border:1px solid #cbd5e1;padding:10px 14px;border-radius:8px;">
+                        <div style="font-size:12.5px;color:#334155;">
+                            💡 <strong>Atur Urutan &amp; Level Manual:</strong> Seret ikon <strong>⋮⋮</strong> atau klik tombol <strong>▲ / ▼</strong> untuk menggeser blok naik-turun maupun lintas bab (<em id="bodySectionFlowHint">PENDAHULUAN ↔ METODE ↔ HASIL ↔ PEMBAHASAN ↔ KESIMPULAN</em>). Gunakan dropdown <strong>Level Blok</strong> untuk ubah <em>Paragraf ↔ Sub-Judul</em>.
+                        </div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <button type="button" id="btnMergePembahasanToHasil" class="btn btn-outline btn-sm" style="display:none;" onclick="mergePembahasanIntoHasilPembahasan()">
+                                📥 Gabungkan Pembahasan ke Hasil &amp; Pembahasan
+                            </button>
+                            <button type="button" id="btnMergeImradToBody" class="btn btn-outline btn-sm" style="display:none;" onclick="mergeImradSectionsIntoDirectBody()">
+                                📥 Gabungkan IMRaD ke Badan Artikel Langsung
+                            </button>
+                            <button type="button" id="btnToggleOptionalImrad" class="btn btn-outline btn-sm" style="display:none;" onclick="toggleOptionalImradSections()">
+                                ➕ Bagian IMRaD Opsional
+                            </button>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="normalizeAllArticleSpacing(true)">
+                                ✂️ Rapikan Spasi (&le; 1 Spasi)
+                            </button>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="runAutoItalicizeArticle()" title="Otomatis cetak miring (italic) nama ilmiah Latin (hewan, tumbuhan, mineral) &amp; istilah bahasa Inggris di bagian isi">
+                                ✨ Auto-Italic Latin &amp; Inggris
+                            </button>
+                            <button type="button" class="btn btn-teal btn-sm" onclick="formatAllTablesHealthStandard(true)">
+                                🏥 Format Semua Tabel (Standar Ilmiah Kesehatan)
+                            </button>
+                        </div>
+                    </div>
+                    <div id="bodySectionsContainer"></div>
+                </div>
             </div>
 
-            <!-- TAB 3: References (Journal Style Synchronized + OJS References Menu Parser) -->
+            <!-- PRIMARY TAB 3: References & Media -->
             <div id="tab-references" class="tab-pane">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;background:#f8fafc;border:1px solid #cbd5e1;padding:10px 14px;border-radius:8px;">
                     <div style="font-size:12.5px;color:#334155;">
@@ -1051,57 +1188,69 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
                 </div>
             </div>
 
-            <!-- TAB 4: Full-Text Digest Preview (Exactly as rendered on /article/view/{id}) -->
-            <div id="tab-fulltext-preview" class="tab-pane">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;background:#f0fdf4;border:1px solid #bbf7d0;padding:10px 14px;border-radius:8px;">
-                    <div style="font-size:13px;color:#166534;">
-                        ✅ <strong>Pratinjau Live Digest JATS XML:</strong> Ini adalah tampilan <em>Full-Text HTML</em> yang otomatis muncul di halaman utama artikel jurnal (<code>/article/view/ID</code>) saat Anda menyimpan JATS XML ke Galley OJS.
+            <!-- PRIMARY TAB 4: Live Full-Text Preview & Language Audit -->
+            <div id="tab-preview-audit" class="tab-pane">
+                <div class="sub-tabs">
+                    <div class="sub-tab-pills">
+                        <button type="button" class="sub-tab-btn active" data-subtab="tab-fulltext-preview" onclick="switchSubTab('tab-preview-audit', 'tab-fulltext-preview', this); loadFullTextDigestPreview();">
+                            👁️ Pratinjau Full-Text Digest (JATS XML)
+                        </button>
+                        <button type="button" class="sub-tab-btn" data-subtab="tab-language-audit" onclick="switchSubTab('tab-preview-audit', 'tab-language-audit', this)">
+                            🔍 Audit Bahasa (KBBI VI &amp; AMA Style)
+                        </button>
                     </div>
-                    <button type="button" class="btn btn-teal btn-sm" onclick="loadFullTextDigestPreview()">🔄 Segarkan Pratinjau Full-Text</button>
                 </div>
-                <div id="fullTextDigestPreviewBox" style="border:1px solid #cbd5e1;border-radius:10px;padding:16px 24px;background:#ffffff;min-height:300px;">
-                    Klik "Segarkan Pratinjau Full-Text" untuk melihat hasil digest JATS XML...
-                </div>
-            </div>
 
-            <!-- TAB 5: Bilingual Typo & Non-Standard Word Auditor -->
-            <div id="tab-language-audit" class="tab-pane">
-                <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:14px;margin-bottom:14px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
-                        <div>
-                            <strong style="font-size:14px;color:var(--kisi-navy);">🔍 Pemeriksa Typo &amp; Kata Tidak Baku (Bahasa Indonesia &amp; Inggris)</strong>
-                            <div style="font-size:12px;color:var(--kisi-muted);margin-top:2px;">
-                                Sumber terpercaya: <strong>KBBI VI &amp; EYD V (Badan Bahasa Kemendikbudristek)</strong>, <strong>Hunspell ID</strong>, <strong>SCOWL US English</strong>, serta <strong>AMA Manual of Style / Merriam-Webster</strong>.
+                <div id="tab-fulltext-preview" class="sub-pane active">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;background:#f0fdf4;border:1px solid #bbf7d0;padding:10px 14px;border-radius:8px;">
+                        <div style="font-size:13px;color:#166534;">
+                            ✅ <strong>Pratinjau Live Digest JATS XML:</strong> Ini adalah tampilan <em>Full-Text HTML</em> yang otomatis muncul di halaman utama artikel jurnal (<code>/article/view/ID</code>) saat Anda menyimpan JATS XML ke Galley OJS.
+                        </div>
+                        <button type="button" class="btn btn-teal btn-sm" onclick="loadFullTextDigestPreview()">🔄 Segarkan Pratinjau Full-Text</button>
+                    </div>
+                    <div id="fullTextDigestPreviewBox" style="border:1px solid #cbd5e1;border-radius:10px;padding:16px 24px;background:#ffffff;min-height:300px;">
+                        Klik "Segarkan Pratinjau Full-Text" untuk melihat hasil digest JATS XML...
+                    </div>
+                </div>
+
+                <div id="tab-language-audit" class="sub-pane">
+                    <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:14px;margin-bottom:14px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+                            <div>
+                                <strong style="font-size:14px;color:var(--kisi-navy);">🔍 Pemeriksa Typo &amp; Kata Tidak Baku (Bahasa Indonesia &amp; Inggris)</strong>
+                                <div style="font-size:12px;color:var(--kisi-muted);margin-top:2px;">
+                                    Sumber terpercaya: <strong>KBBI VI &amp; EYD V (Badan Bahasa Kemendikbudristek)</strong>, <strong>Hunspell ID</strong>, <strong>SCOWL US English</strong>, serta <strong>AMA Manual of Style / Merriam-Webster</strong>.
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                <button type="button" class="btn btn-outline btn-sm" onclick="normalizeAllArticleSpacing(true)">✂️ Rapikan Spasi (&le; 1 Spasi)</button>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="runLanguageAudit()">🔍 Jalankan Audit Bahasa</button>
+                                <button type="button" class="btn btn-teal btn-sm" id="btnApplyAllSafeFixes" onclick="applyAllSafeAuditFixes()" style="display:none;">✨ Terapkan Semua Perbaikan Aman</button>
                             </div>
                         </div>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                            <button type="button" class="btn btn-outline btn-sm" onclick="normalizeAllArticleSpacing(true)">✂️ Rapikan Spasi (&le; 1 Spasi)</button>
-                            <button type="button" class="btn btn-primary btn-sm" onclick="runLanguageAudit()">🔍 Jalankan Audit Bahasa</button>
-                            <button type="button" class="btn btn-teal btn-sm" id="btnApplyAllSafeFixes" onclick="applyAllSafeAuditFixes()" style="display:none;">✨ Terapkan Semua Perbaikan Aman</button>
+
+                        <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding-top:8px;border-top:1px dashed #cbd5e1;font-size:12.5px;">
+                            <label style="margin:0;display:flex;align-items:center;gap:6px;">
+                                <span>Bahasa Isi Artikel:</span>
+                                <select id="auditBodyLang" style="width:auto;padding:4px 8px;font-size:12px;">
+                                    <option value="auto">Deteksi Otomatis (ID / EN)</option>
+                                    <option value="id">Bahasa Indonesia (KBBI &amp; EYD V)</option>
+                                    <option value="en">English (SCOWL &amp; AMA Style)</option>
+                                </select>
+                            </label>
+                            <label style="margin:0;display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:500;">
+                                <input type="checkbox" id="auditUseLanguageTool"> Sertakan LanguageTool API (Verifikasi Grammar EN)
+                            </label>
+                            <label style="margin:0;display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:500;">
+                                <input type="checkbox" id="auditUseGemini"> Deep Audit Gemini AI (KBBI/EYD V + AMA)
+                            </label>
                         </div>
                     </div>
 
-                    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding-top:8px;border-top:1px dashed #cbd5e1;font-size:12.5px;">
-                        <label style="margin:0;display:flex;align-items:center;gap:6px;">
-                            <span>Bahasa Isi Artikel:</span>
-                            <select id="auditBodyLang" style="width:auto;padding:4px 8px;font-size:12px;">
-                                <option value="auto">Deteksi Otomatis (ID / EN)</option>
-                                <option value="id">Bahasa Indonesia (KBBI &amp; EYD V)</option>
-                                <option value="en">English (SCOWL &amp; AMA Style)</option>
-                            </select>
-                        </label>
-                        <label style="margin:0;display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:500;">
-                            <input type="checkbox" id="auditUseLanguageTool"> Sertakan LanguageTool API (Verifikasi Grammar EN)
-                        </label>
-                        <label style="margin:0;display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:500;">
-                            <input type="checkbox" id="auditUseGemini"> Deep Audit Gemini AI (KBBI/EYD V + AMA)
-                        </label>
-                    </div>
-                </div>
-
-                <div id="languageAuditResultsBox">
-                    <div style="padding:28px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:8px;background:#fff;">
-                        Klik tombol <strong>"🔍 Jalankan Audit Bahasa"</strong> untuk memeriksa typo, kata tidak baku (mis. <em>analisa → analisis</em>, <em>resiko → risiko</em>, <em>mengkonsumsi → mengonsumsi</em>, <em>di lakukan → dilakukan</em>), serta ejaan Bahasa Inggris (US/AMA vs UK &amp; typo medis).
+                    <div id="languageAuditResultsBox">
+                        <div style="padding:28px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:8px;background:#fff;">
+                            Klik tombol <strong>"🔍 Jalankan Audit Bahasa"</strong> untuk memeriksa typo, kata tidak baku (mis. <em>analisa → analisis</em>, <em>resiko → risiko</em>, <em>mengkonsumsi → mengonsumsi</em>, <em>di lakukan → dilakukan</em>), serta ejaan Bahasa Inggris (US/AMA vs UK &amp; typo medis).
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1112,19 +1261,27 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
 
 <!-- Sticky Bottom Action Bar -->
 <div class="sticky-footer">
-    <div style="font-size:13px;color:var(--kisi-muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span>💡 <strong>Tips:</strong> Pastikan bagian <em>Review Editor</em> dan <em>ABSTRAK 3 bagian</em> sudah sesuai di pratinjau sebelum mengunduh atau menyimpan ke Galley.</span>
+    <div style="font-size:12.5px;color:var(--kisi-muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-xs" onclick="quickOpenLanguageAudit()" title="Buka pemeriksaan typo & kata baku (KBBI / AMA)">
+            🔍 Audit Bahasa
+        </button>
+        <button type="button" class="btn btn-outline btn-xs" onclick="runAutoItalicizeArticle()" title="Otomatis cetak miring (italic) nama ilmiah Latin & istilah Inggris">
+            ✨ Auto-Italic
+        </button>
         <span id="coverSelectionStatusBadge" style="display:none;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;"></span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn btn-ai btn-sm" onclick="runAiRestructure()">
+            ✨ AI Restructure
+        </button>
         <button type="button" class="btn btn-navy btn-sm" onclick="downloadGeneratedFile('generateDocx')">
-            📄 Download DOCX
+            📄 Generate DOCX
         </button>
         <button type="button" class="btn btn-teal btn-sm" onclick="downloadGeneratedFile('generateJats')">
-            🧬 Download JATS XML
+            🧬 Export JATS XML
         </button>
         <button type="button" class="btn btn-primary btn-sm" onclick="saveDirectlyToOjsGalley()">
-            🚀 Simpan ke Galley &amp; References OJS
+            🚀 Simpan ke Galley OJS
         </button>
     </div>
 </div>
@@ -1151,6 +1308,13 @@ function formatHistoryTimestampJs(isoStr) {
     return String(isoStr);
 }
 
+function updateTopbarSaveBadge(stateClass, text) {
+    const pill = document.getElementById('topbarSaveStatus');
+    if (!pill) return;
+    pill.className = 'topbar-save-pill' + (stateClass ? (' ' + stateClass) : '');
+    pill.textContent = text;
+}
+
 function updateHistoryStatusUi() {
     const bar = document.getElementById('historyStatusBar');
     const txt = document.getElementById('historyStatusText');
@@ -1158,6 +1322,7 @@ function updateHistoryStatusUi() {
     const subId = parseInt(articleState && articleState.submission_id ? articleState.submission_id : 0, 10);
     if (!subId) {
         bar.style.display = 'none';
+        updateTopbarSaveBadge('', '● Draf Baru');
         return;
     }
     bar.style.display = 'flex';
@@ -1170,6 +1335,7 @@ function updateHistoryStatusUi() {
         bar.style.borderColor = '#fde68a';
         txt.style.color = '#92400e';
         txt.textContent = '✏️ Menyimpan perubahan riwayat edit...';
+        updateTopbarSaveBadge('is-dirty', '● Menyimpan...');
         return;
     }
 
@@ -1179,6 +1345,7 @@ function updateHistoryStatusUi() {
         txt.style.color = isPub ? '#065f46' : '#1e40af';
         const prefix = isPub ? '✅ Artikel Terbit · Riwayat edit terakhir dimuat' : '🕘 Riwayat edit terakhir tersimpan';
         txt.textContent = tsLabel ? `${prefix} (${tsLabel})` : prefix;
+        updateTopbarSaveBadge('is-saved', tsLabel ? `✓ Tersimpan (${tsLabel})` : '✓ Tersimpan');
     } else {
         bar.style.background = '#f8fafc';
         bar.style.borderColor = 'var(--kisi-border)';
@@ -1186,6 +1353,7 @@ function updateHistoryStatusUi() {
         txt.textContent = isPub
             ? '📄 Artikel Terbit (muat awal dari OJS/.docx — perubahan atau ekspor akan disimpan otomatis sebagai riwayat)'
             : '📄 Muat awal dari metadata OJS & .docx (isian akan tersimpan otomatis saat diedit/diekspor)';
+        updateTopbarSaveBadge('', '● Muat Awal OJS');
     }
 }
 
@@ -1325,11 +1493,47 @@ function toggleSettingsDrawer() {
     d.style.display = (d.style.display === 'none') ? 'block' : 'none';
 }
 
+function setStudioLangView(lang) {
+    const view = (lang === 'en' || lang === 'both') ? lang : 'id';
+    document.body.setAttribute('data-lang-view', view);
+    document.querySelectorAll('.lang-toggle-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-lang-choice') === view);
+    });
+}
+
 function switchTab(tabId, btnEl) {
+    let primaryTabId = tabId;
+    let targetSubId = '';
+    if (tabId === 'tab-abstracts' || tabId === 'tab-body') {
+        primaryTabId = 'tab-abstracts-body';
+        targetSubId = tabId;
+    } else if (tabId === 'tab-fulltext-preview' || tabId === 'tab-language-audit') {
+        primaryTabId = 'tab-preview-audit';
+        targetSubId = tabId;
+    }
+
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.getElementById(tabId).classList.add('active');
-    btnEl.classList.add('active');
+    const primaryPane = document.getElementById(primaryTabId);
+    if (primaryPane) primaryPane.classList.add('active');
+    const resolvedBtn = btnEl || document.querySelector(`.tab-btn[data-tab="${primaryTabId}"]`);
+    if (resolvedBtn) resolvedBtn.classList.add('active');
+
+    if (targetSubId) {
+        const subBtn = document.querySelector(`.sub-tab-btn[data-subtab="${targetSubId}"]`);
+        switchSubTab(primaryTabId, targetSubId, subBtn);
+    }
+}
+
+function switchSubTab(parentTabId, subPaneId, subBtnEl) {
+    const parentPane = document.getElementById(parentTabId);
+    if (!parentPane) return;
+    parentPane.querySelectorAll('.sub-pane').forEach(p => p.classList.remove('active'));
+    parentPane.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
+    const target = document.getElementById(subPaneId);
+    if (target) target.classList.add('active');
+    const resolvedSubBtn = subBtnEl || parentPane.querySelector(`.sub-tab-btn[data-subtab="${subPaneId}"]`);
+    if (resolvedSubBtn) resolvedSubBtn.classList.add('active');
 }
 
 function syncArticleTypeControlFromState() {
@@ -3105,10 +3309,7 @@ function removeSectionBlock(secKey, bIdx) {
 let auditState = { issues: [], filter: 'all', sources: [], bodyLang: 'id' };
 
 function quickOpenLanguageAudit() {
-    const tabBtn = document.querySelector('.tab-btn[data-tab="tab-language-audit"]');
-    if (tabBtn) {
-        switchTab('tab-language-audit', tabBtn);
-    }
+    switchTab('tab-language-audit');
     runLanguageAudit();
 }
 
