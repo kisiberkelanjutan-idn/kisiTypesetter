@@ -128,7 +128,7 @@ class JatsXmlGenerator
         $ac = $dom->createElement('article-categories');
         $sg = $dom->createElement('subj-group');
         $sg->setAttribute('subj-group-type', 'heading');
-        $sg->appendChild($dom->createElement('subject', $data['article_type'] ?? 'ORIGINAL ARTICLE'));
+        $sg->appendChild($dom->createElement('subject', LanguageAuditor::resolveDisplayArticleTypeLabel((string) ($data['article_type'] ?? 'ORIGINAL ARTICLE'))));
         $ac->appendChild($sg);
         $am->appendChild($ac);
 
@@ -588,9 +588,9 @@ class JatsXmlGenerator
 
         $articleTypeStr = (string) ($data['article_type'] ?? 'ORIGINAL ARTICLE');
         $noAbstract = LanguageAuditor::isNoAbstractArticleType($articleTypeStr);
-        $isCommunityService = LanguageAuditor::isCommunityServiceArticleType($articleTypeStr);
+        $mergeResultsDiscussion = LanguageAuditor::hasCombinedResultsDiscussion($articleTypeStr);
         $sectionsData = $data['sections'] ?? [];
-        if ($isCommunityService && !empty($sectionsData['pembahasan'])) {
+        if ($mergeResultsDiscussion && !empty($sectionsData['pembahasan'])) {
             $sectionsData['hasil'] = array_merge((array) ($sectionsData['hasil'] ?? []), (array) $sectionsData['pembahasan']);
             $sectionsData['pembahasan'] = [];
         }
@@ -603,7 +603,7 @@ class JatsXmlGenerator
             && empty($sectionsData['kesimpulan_saran']);
 
         $sectionSpecs = LanguageAuditor::getBodySectionSpecs($articleTypeStr);
-        if ($isCommunityService) {
+        if ($mergeResultsDiscussion) {
             unset($sectionSpecs['pembahasan']);
         }
 

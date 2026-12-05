@@ -184,6 +184,7 @@ class DocxParser
         $lastTableRef = null;
         $tableCounter = 1;
         $rawLines = [];
+        $sawCombinedResultsHeading = false;
 
         for ($i = $startIndex; $i < count($children); $i++) {
             $node = $children[$i];
@@ -247,6 +248,10 @@ class DocxParser
                 // Detect Main Section Heading
                 $detectedSection = self::detectMainSectionHeading($text);
                 if ($detectedSection !== null) {
+                    $cleanSecHeading = mb_strtoupper(trim((string) preg_replace('/^[IVX0-9]+[\.\)]\s*/u', '', $text)), 'UTF-8');
+                    if (in_array($cleanSecHeading, ['HASIL DAN PEMBAHASAN', 'RESULTS AND DISCUSSION'], true)) {
+                        $sawCombinedResultsHeading = true;
+                    }
                     $currentSection = $detectedSection;
                     $pendingTableCaption = '';
                     $lastTableRef = null;
@@ -268,6 +273,14 @@ class DocxParser
                         }
                         if (preg_match('/^COMMUNITY\s+SERVICE\s+ARTICLES?$/iu', $text)) {
                             $result['article_type'] = mb_strtoupper(trim($text), 'UTF-8');
+                            continue;
+                        }
+                        if (LanguageAuditor::isQualitativeOriginalResearchType($text)) {
+                            $result['article_type'] = 'ORIGINAL RESEARCH (QUALITATIVE STUDY)';
+                            continue;
+                        }
+                        if (preg_match('/^ORIGINAL\s+RESEARCH$/iu', $text)) {
+                            $result['article_type'] = 'ORIGINAL RESEARCH';
                             continue;
                         }
                         // Metadata-only front matter (titles, authors, SDGs, keywords) has ended: the remaining
@@ -373,7 +386,12 @@ class DocxParser
             }
         }
 
-        if (LanguageAuditor::isCommunityServiceArticleType((string) ($result['article_type'] ?? '')) && !empty($result['sections']['pembahasan'])) {
+        $parsedTypeUpper = mb_strtoupper(trim((string) ($result['article_type'] ?? '')), 'UTF-8');
+        if ($parsedTypeUpper === 'ORIGINAL RESEARCH' && $sawCombinedResultsHeading && empty($result['sections']['pembahasan'])) {
+            $result['article_type'] = 'ORIGINAL RESEARCH (QUALITATIVE STUDY)';
+        }
+
+        if (LanguageAuditor::hasCombinedResultsDiscussion((string) ($result['article_type'] ?? '')) && !empty($result['sections']['pembahasan'])) {
             $result['sections']['hasil'] = array_merge($result['sections']['hasil'], $result['sections']['pembahasan']);
             $result['sections']['pembahasan'] = [];
         }

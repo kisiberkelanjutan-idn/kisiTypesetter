@@ -1059,6 +1059,7 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
                                         <label>Kategori Artikel</label>
                                         <select id="f_article_type_preset" onchange="onArticleTypePresetChange()">
                                             <option value="ORIGINAL ARTICLE">ORIGINAL ARTICLE</option>
+                                            <option value="ORIGINAL RESEARCH (QUALITATIVE STUDY)">ORIGINAL RESEARCH (QUALITATIVE STUDY)</option>
                                             <option value="COMMUNITY SERVICE ARTICLES">COMMUNITY SERVICE ARTICLES</option>
                                             <option value="REVIEW ARTICLE">REVIEW ARTICLE</option>
                                             <option value="DATA REPORT">DATA REPORT (Tanpa Abstrak Naratif)</option>
@@ -1420,7 +1421,7 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
 const BASE_URL = <?php echo json_encode($baseUrl, JSON_UNESCAPED_UNICODE); ?>;
 let articleState = <?php echo json_encode($defaultArticle, JSON_UNESCAPED_UNICODE); ?>;
 
-const ARTICLE_TYPE_PRESETS = ['ORIGINAL ARTICLE', 'COMMUNITY SERVICE ARTICLES', 'REVIEW ARTICLE', 'DATA REPORT', 'LETTER', 'CASE REPORT', 'SHORT COMMUNICATION'];
+const ARTICLE_TYPE_PRESETS = ['ORIGINAL ARTICLE', 'ORIGINAL RESEARCH (QUALITATIVE STUDY)', 'COMMUNITY SERVICE ARTICLES', 'REVIEW ARTICLE', 'DATA REPORT', 'LETTER', 'CASE REPORT', 'SHORT COMMUNICATION'];
 let showOptionalImradForNoAbs = false;
 let isPopulatingForm = false;
 let hasPendingHistorySave = false;
@@ -1584,6 +1585,15 @@ function isCommunityServiceType(artType) {
     return /\b(?:COMMUNITY\s+SERVICE(?:\s+ARTICLES?)?|PENGABDIAN\s+(?:KEPADA\s+)?MASYARAKAT)\b/.test(u);
 }
 
+function isQualitativeOriginalResearchType(artType) {
+    const u = String(artType || '').toUpperCase().trim();
+    return /\b(?:ORIGINAL\s+(?:RESEARCH|ARTICLE)\s*[\(\-\–\:\/]*\s*QUALITATIVE(?:\s+STUDY)?\s*\)?|QUALITATIVE\s+STUDY|PENELITIAN\s+KUALITATIF|STUDI\s+KUALITATIF)\b/.test(u);
+}
+
+function hasCombinedResultsDiscussionType(artType) {
+    return isCommunityServiceType(artType) || isQualitativeOriginalResearchType(artType);
+}
+
 const SECTION_LABELS = {
     badan_artikel: 'BADAN ARTIKEL LANGSUNG (Tanpa Heading IMRaD — Standar Data Report / Letter)',
     pendahuluan: 'PENDAHULUAN',
@@ -1594,19 +1604,27 @@ const SECTION_LABELS = {
 };
 
 function getSectionHeadingLabel(secKey) {
-    if (isCommunityServiceType(articleState && articleState.article_type)) {
+    const artType = articleState && articleState.article_type;
+    if (isCommunityServiceType(artType)) {
         if (secKey === 'hasil') return 'HASIL DAN PEMBAHASAN (Paragraf, Tabel & Dokumentasi)';
         if (secKey === 'pembahasan') return 'PEMBAHASAN (Otomatis digabung ke Hasil dan Pembahasan saat ekspor)';
         if (secKey === 'kesimpulan_saran') return 'IMPLIKASI PRAKTIS';
+    }
+    if (isQualitativeOriginalResearchType(artType)) {
+        if (secKey === 'hasil') return 'HASIL DAN PEMBAHASAN (Temuan & Pembahasan Kualitatif)';
+        if (secKey === 'pembahasan') return 'PEMBAHASAN (Otomatis digabung ke Hasil dan Pembahasan saat ekspor)';
     }
     return SECTION_LABELS[secKey] || secKey.toUpperCase();
 }
 
 function getMoveOptionSectionLabel(secKey) {
+    const artType = articleState && articleState.article_type;
     if (secKey === 'badan_artikel') return 'BADAN LANGSUNG';
-    if (isCommunityServiceType(articleState && articleState.article_type)) {
+    if (hasCombinedResultsDiscussionType(artType)) {
         if (secKey === 'hasil') return 'HASIL DAN PEMBAHASAN';
-        if (secKey === 'kesimpulan_saran') return 'IMPLIKASI PRAKTIS';
+    }
+    if (isCommunityServiceType(artType) && secKey === 'kesimpulan_saran') {
+        return 'IMPLIKASI PRAKTIS';
     }
     if (secKey === 'kesimpulan_saran') return 'KESIMPULAN DAN SARAN';
     return secKey.replace('_', ' ').toUpperCase();
@@ -1698,6 +1716,7 @@ function onArticleTypePresetChange() {
 function applyArticleTypeLayoutMode(userInitiated = false) {
     const noAbs = isNoAbstractType(articleState.article_type);
     const isComm = !noAbs && isCommunityServiceType(articleState.article_type);
+    const isQual = !noAbs && isQualitativeOriginalResearchType(articleState.article_type);
     const notice = document.getElementById('noAbstractNotice');
     const catLbl = document.getElementById('noAbstractCatLabel');
     const absGrid = document.getElementById('abstractInputsGrid');
@@ -1715,9 +1734,13 @@ function applyArticleTypeLayoutMode(userInitiated = false) {
         lblEnConc.textContent = isComm ? 'Conclusions and Practical Implications' : 'Conclusions and Recommendations';
     }
     if (flowHint) {
-        flowHint.textContent = isComm
-            ? 'PENDAHULUAN ↔ METODE ↔ HASIL DAN PEMBAHASAN ↔ IMPLIKASI PRAKTIS'
-            : 'PENDAHULUAN ↔ METODE ↔ HASIL ↔ PEMBAHASAN ↔ KESIMPULAN';
+        if (isComm) {
+            flowHint.textContent = 'PENDAHULUAN ↔ METODE ↔ HASIL DAN PEMBAHASAN ↔ IMPLIKASI PRAKTIS';
+        } else if (isQual) {
+            flowHint.textContent = 'PENDAHULUAN ↔ METODE ↔ HASIL DAN PEMBAHASAN ↔ KESIMPULAN DAN SARAN';
+        } else {
+            flowHint.textContent = 'PENDAHULUAN ↔ METODE ↔ HASIL ↔ PEMBAHASAN ↔ KESIMPULAN';
+        }
     }
 
     if (notice) notice.style.display = noAbs ? 'block' : 'none';
@@ -1740,6 +1763,8 @@ function applyArticleTypeLayoutMode(userInitiated = false) {
 
     if (userInitiated && noAbs) {
         showToast(`Mode ${articleState.article_type}: abstrak naratif tidak dicetak, tetapi Keywords & TPB/SDGs tetap wajib diisi.`, 'info');
+    } else if (userInitiated && isQual) {
+        showToast('Mode Original Research (Qualitative Study): Hasil dan Pembahasan digabung menjadi HASIL DAN PEMBAHASAN; header atas judul hanya menulis ORIGINAL RESEARCH.', 'info');
     }
     applyVolumeTemplateMode();
     applyFormLanguageMode();
@@ -2335,14 +2360,14 @@ let dragBlockState = { srcSec: null, srcIdx: null };
 function getActiveSectionKeys() {
     if (!articleState.sections) articleState.sections = {};
     const noAbs = isNoAbstractType(articleState.article_type);
-    const isComm = !noAbs && isCommunityServiceType(articleState.article_type);
+    const hasCombinedResDisc = !noAbs && hasCombinedResultsDiscussionType(articleState.article_type);
     return SECTION_KEYS.filter(secKey => {
         const blocks = Array.isArray(articleState.sections[secKey]) ? articleState.sections[secKey] : [];
         if (noAbs) {
             if (secKey === 'badan_artikel') return true;
             return showOptionalImradForNoAbs || blocks.length > 0;
         }
-        if (isComm && secKey === 'pembahasan') {
+        if (hasCombinedResDisc && secKey === 'pembahasan') {
             return blocks.length > 0;
         }
         return secKey !== 'badan_artikel' || blocks.length > 0;
@@ -2355,7 +2380,7 @@ function renderBodySectionsEditor(flashTarget = null) {
     if (!articleState.sections) articleState.sections = {};
 
     const noAbs = isNoAbstractType(articleState.article_type);
-    const isComm = !noAbs && isCommunityServiceType(articleState.article_type);
+    const hasCombinedResDisc = !noAbs && hasCombinedResultsDiscussionType(articleState.article_type);
     const imradKeys = ['pendahuluan', 'metode', 'hasil', 'pembahasan', 'kesimpulan_saran'];
     const hasAnyImradBlocks = imradKeys.some(k => Array.isArray(articleState.sections[k]) && articleState.sections[k].length > 0);
     const hasPembBlocks = Array.isArray(articleState.sections.pembahasan) && articleState.sections.pembahasan.length > 0;
@@ -2363,7 +2388,7 @@ function renderBodySectionsEditor(flashTarget = null) {
     const btnMergePemb = document.getElementById('btnMergePembahasanToHasil');
     const btnToggleOpt = document.getElementById('btnToggleOptionalImrad');
     if (btnMerge) btnMerge.style.display = (noAbs && hasAnyImradBlocks) ? 'inline-flex' : 'none';
-    if (btnMergePemb) btnMergePemb.style.display = (isComm && hasPembBlocks) ? 'inline-flex' : 'none';
+    if (btnMergePemb) btnMergePemb.style.display = (hasCombinedResDisc && hasPembBlocks) ? 'inline-flex' : 'none';
     if (btnToggleOpt) {
         btnToggleOpt.style.display = noAbs ? 'inline-flex' : 'none';
         btnToggleOpt.textContent = showOptionalImradForNoAbs ? '➖ Sembunyikan IMRaD Kosong' : '➕ Bagian IMRaD Opsional';

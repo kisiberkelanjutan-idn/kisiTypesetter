@@ -194,8 +194,8 @@ class DocxGenerator
             }
         }
 
-        // --- B. Row 0 Cell 1: Article Type ---
-        $articleType = mb_strtoupper(trim($data['article_type'] ?? 'ORIGINAL ARTICLE'), 'UTF-8');
+        // --- B. Row 0 Cell 1: Article Type (Qualitative sub-type renders top header as ORIGINAL RESEARCH only) ---
+        $articleType = LanguageAuditor::resolveDisplayArticleTypeLabel((string) ($data['article_type'] ?? 'ORIGINAL ARTICLE'));
         $typeCell = $xpath->query('./w:tc[2]', $rows->item(0))->item(0);
         if ($typeCell instanceof DOMElement) {
             self::clearCellParagraphs($typeCell, $xpath);
@@ -724,16 +724,16 @@ class DocxGenerator
 
         $articleTypeStr = (string) ($data['article_type'] ?? 'ORIGINAL ARTICLE');
         $noAbstract = LanguageAuditor::isNoAbstractArticleType($articleTypeStr);
-        $isCommunityService = LanguageAuditor::isCommunityServiceArticleType($articleTypeStr);
+        $mergeResultsDiscussion = LanguageAuditor::hasCombinedResultsDiscussion($articleTypeStr);
         $sectionsData = $data['sections'] ?? [];
-        if ($isCommunityService && !empty($sectionsData['pembahasan'])) {
+        if ($mergeResultsDiscussion && !empty($sectionsData['pembahasan'])) {
             $sectionsData['hasil'] = array_merge((array) ($sectionsData['hasil'] ?? []), (array) $sectionsData['pembahasan']);
             $sectionsData['pembahasan'] = [];
         }
 
         $sectionMap = [];
         foreach (LanguageAuditor::getBodySectionSpecs($articleTypeStr) as $sKey => $sSpec) {
-            if ($isCommunityService && $sKey === 'pembahasan') {
+            if ($mergeResultsDiscussion && $sKey === 'pembahasan') {
                 continue;
             }
             $sectionMap[$sKey] = $sSpec['title'];

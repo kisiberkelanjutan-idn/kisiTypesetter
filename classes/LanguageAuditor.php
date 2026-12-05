@@ -63,6 +63,45 @@ class LanguageAuditor
     }
 
     /**
+     * Determine whether an article category is Original Research (Qualitative Study),
+     * which merges Hasil & Pembahasan into HASIL DAN PEMBAHASAN while displaying
+     * only ORIGINAL RESEARCH above the article title.
+     */
+    public static function isQualitativeOriginalResearchType(string $articleType): bool
+    {
+        $norm = mb_strtoupper(trim($articleType), 'UTF-8');
+        if ($norm === '') {
+            return false;
+        }
+        return (bool) preg_match('/\b(?:ORIGINAL\s+(?:RESEARCH|ARTICLE)\s*[\(\-\–\:\/]*\s*QUALITATIVE(?:\s+STUDY)?\s*\)?|QUALITATIVE\s+STUDY|PENELITIAN\s+KUALITATIF|STUDI\s+KUALITATIF)\b/iu', $norm);
+    }
+
+    /**
+     * Return true when Hasil and Pembahasan should be merged into a single HASIL DAN PEMBAHASAN heading.
+     */
+    public static function hasCombinedResultsDiscussion(string $articleType): bool
+    {
+        return self::isCommunityServiceArticleType($articleType)
+            || self::isQualitativeOriginalResearchType($articleType);
+    }
+
+    /**
+     * Resolve the clean category header displayed above the article title in DOCX/JATS XML.
+     * For Original Research (Qualitative Study), strips the sub-qualifier so only ORIGINAL RESEARCH prints.
+     */
+    public static function resolveDisplayArticleTypeLabel(string $articleType): string
+    {
+        $clean = trim($articleType);
+        if ($clean === '') {
+            return 'ORIGINAL ARTICLE';
+        }
+        if (self::isQualitativeOriginalResearchType($clean)) {
+            return 'ORIGINAL RESEARCH';
+        }
+        return mb_strtoupper($clean, 'UTF-8');
+    }
+
+    /**
      * Return structured abstract heading labels (ID & EN) for the given article category.
      *
      * @return array{id: array<string, string>, en: array<string, string>}
@@ -98,6 +137,16 @@ class LanguageAuditor
                 'hasil' => ['id' => 'sec-results-discussion', 'type' => 'results|discussion', 'title' => 'HASIL DAN PEMBAHASAN'],
                 'pembahasan' => ['id' => 'sec-discussion', 'type' => 'discussion', 'title' => 'PEMBAHASAN'],
                 'kesimpulan_saran' => ['id' => 'sec-implications', 'type' => 'conclusions', 'title' => 'IMPLIKASI PRAKTIS'],
+            ];
+        }
+
+        if (self::isQualitativeOriginalResearchType($articleType)) {
+            return [
+                'pendahuluan' => ['id' => 'sec-intro', 'type' => 'intro', 'title' => 'PENDAHULUAN'],
+                'metode' => ['id' => 'sec-methods', 'type' => 'methods', 'title' => 'METODE'],
+                'hasil' => ['id' => 'sec-results-discussion', 'type' => 'results|discussion', 'title' => 'HASIL DAN PEMBAHASAN'],
+                'pembahasan' => ['id' => 'sec-discussion', 'type' => 'discussion', 'title' => 'PEMBAHASAN'],
+                'kesimpulan_saran' => ['id' => 'sec-conclusions', 'type' => 'conclusions', 'title' => 'KESIMPULAN DAN SARAN'],
             ];
         }
 

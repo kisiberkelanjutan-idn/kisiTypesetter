@@ -1985,6 +1985,104 @@ assertTrue(
     'Studio UI wires COMMUNITY SERVICE ARTICLES preset and dynamic abstract/body labels'
 );
 
+// 22. Verify ORIGINAL RESEARCH (QUALITATIVE STUDY): merges Hasil + Pembahasan into HASIL DAN PEMBAHASAN while top badge renders ORIGINAL RESEARCH
+assertTrue(
+    LanguageAuditor::isQualitativeOriginalResearchType('ORIGINAL RESEARCH (QUALITATIVE STUDY)') === true
+        && LanguageAuditor::isQualitativeOriginalResearchType('Original Research - Qualitative Study') === true
+        && LanguageAuditor::isQualitativeOriginalResearchType('ORIGINAL ARTICLE') === false
+        && LanguageAuditor::hasCombinedResultsDiscussion('ORIGINAL RESEARCH (QUALITATIVE STUDY)') === true
+        && LanguageAuditor::resolveDisplayArticleTypeLabel('ORIGINAL RESEARCH (QUALITATIVE STUDY)') === 'ORIGINAL RESEARCH'
+        && LanguageAuditor::resolveDisplayArticleTypeLabel('ORIGINAL ARTICLE') === 'ORIGINAL ARTICLE',
+    'LanguageAuditor recognizes Qualitative Original Research and strips sub-label for top display header'
+);
+
+$qualBodySpecs = LanguageAuditor::getBodySectionSpecs('ORIGINAL RESEARCH (QUALITATIVE STUDY)');
+$qualAbsLabels = LanguageAuditor::getAbstractSectionLabels('ORIGINAL RESEARCH (QUALITATIVE STUDY)');
+assertTrue(
+    ($qualBodySpecs['hasil']['title'] ?? '') === 'HASIL DAN PEMBAHASAN'
+        && ($qualBodySpecs['kesimpulan_saran']['title'] ?? '') === 'KESIMPULAN DAN SARAN'
+        && ($qualAbsLabels['id']['kesimpulan_saran'] ?? '') === 'Kesimpulan dan Saran'
+        && ($qualAbsLabels['en']['conclusions_recommendations'] ?? '') === 'Conclusions and Recommendations',
+    'Qualitative Original Research combines Hasil & Pembahasan while retaining Kesimpulan dan Saran'
+);
+
+$qualArticle = $csArticle;
+$qualArticle['submission_id'] = 902;
+$qualArticle['elocation_id'] = 'e902';
+$qualArticle['article_type'] = 'ORIGINAL RESEARCH (QUALITATIVE STUDY)';
+$qualArticle['abstract_id']['kesimpulan_saran'] = 'Dukungan keluarga memperkuat kepatuhan ibu.';
+$qualArticle['abstract_en']['conclusions_recommendations'] = 'Family support strengthens maternal adherence.';
+$qualArticle['sections'] = [
+    'pendahuluan' => [
+        ['type' => 'paragraph', 'text' => 'Studi kualitatif ini mengeksplorasi pengalaman ibu menyusui.'],
+    ],
+    'metode' => [
+        ['type' => 'paragraph', 'text' => 'Desain fenomenologi deskriptif dengan wawancara mendalam pada 12 informan.'],
+    ],
+    'hasil' => [
+        ['type' => 'paragraph', 'text' => 'Tema pertama menyoroti peran dukungan suami selama minggu pertama pascapersalinan.'],
+    ],
+    'pembahasan' => [
+        ['type' => 'paragraph', 'text' => 'Temuan ini selaras dengan kerangka dukungan sosial kesehatan maternal.'],
+    ],
+    'kesimpulan_saran' => [
+        ['type' => 'paragraph', 'text' => 'Konseling keluarga perlu diintegrasikan sejak kunjungan antenatal.'],
+    ],
+];
+
+$tmpQualDocx = sys_get_temp_dir() . '/kisi_test_qual_' . uniqid() . '.docx';
+assertTrue(DocxGenerator::generate($qualArticle, $masterDocx, $tmpQualDocx), 'DocxGenerator builds Qualitative Original Research DOCX');
+
+$qualDocZip = new ZipArchive();
+$qualDocZip->open($tmpQualDocx);
+$qualDocXml = (string) $qualDocZip->getFromName('word/document.xml');
+$qualDocZip->close();
+
+assertTrue(
+    strpos($qualDocXml, 'ORIGINAL RESEARCH') !== false
+        && strpos($qualDocXml, 'QUALITATIVE STUDY') === false
+        && strpos($qualDocXml, 'HASIL DAN PEMBAHASAN') !== false
+        && strpos($qualDocXml, 'KESIMPULAN DAN SARAN') !== false
+        && !preg_match('/>PEMBAHASAN<\/w:t>/', $qualDocXml),
+    'DocxGenerator writes only ORIGINAL RESEARCH above title and combines Results & Discussion cleanly'
+);
+
+$parsedQual = DocxParser::parse($tmpQualDocx);
+@unlink($tmpQualDocx);
+assertTrue(
+    ($parsedQual['article_type'] ?? '') === 'ORIGINAL RESEARCH (QUALITATIVE STUDY)'
+        && count($parsedQual['sections']['hasil'] ?? []) === 2
+        && empty($parsedQual['sections']['pembahasan'] ?? []),
+    'DocxParser round-trips Qualitative Original Research DOCX with HASIL DAN PEMBAHASAN'
+);
+
+$qualJatsXml = JatsXmlGenerator::generate($qualArticle);
+$qualDom = new DOMDocument();
+assertTrue($qualDom->loadXML($qualJatsXml) !== false, 'JatsXmlGenerator outputs well-formed JATS XML for Qualitative Original Research');
+assertTrue(
+    strpos($qualJatsXml, '<subject>ORIGINAL RESEARCH</subject>') !== false
+        && strpos($qualJatsXml, 'QUALITATIVE STUDY') === false
+        && strpos($qualJatsXml, '<title>HASIL DAN PEMBAHASAN</title>') !== false
+        && strpos($qualJatsXml, '<title>KESIMPULAN DAN SARAN</title>') !== false
+        && strpos($qualJatsXml, '<title>PEMBAHASAN</title>') === false,
+    'JatsXmlGenerator emits <subject>ORIGINAL RESEARCH</subject> and <title>HASIL DAN PEMBAHASAN</title>'
+);
+
+$qualHtml = JatsHtmlRenderer::renderFullTextHtml($qualJatsXml, ['form_language_mode' => 'bilingual']);
+assertTrue(
+    strpos($qualHtml, 'ORIGINAL RESEARCH') !== false
+        && strpos($qualHtml, 'HASIL DAN PEMBAHASAN') !== false
+        && strpos($qualHtml, 'KESIMPULAN DAN SARAN') !== false,
+    'JatsHtmlRenderer renders ORIGINAL RESEARCH header and HASIL DAN PEMBAHASAN heading'
+);
+
+assertTrue(
+    strpos($studioLatestSrc2, 'ORIGINAL RESEARCH (QUALITATIVE STUDY)') !== false
+        && strpos($studioLatestSrc2, 'isQualitativeOriginalResearchType(') !== false
+        && strpos($studioLatestSrc2, 'hasCombinedResultsDiscussionType(') !== false,
+    'Studio UI wires ORIGINAL RESEARCH (QUALITATIVE STUDY) preset and combined results-discussion mode'
+);
+
 if ($failures > 0) {
     fwrite(STDERR, "\nTotal test failures: {$failures}\n");
     exit(1);
