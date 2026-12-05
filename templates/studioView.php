@@ -560,6 +560,35 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         }
         .tab-pane { display: none; }
         .tab-pane.active { display: block; }
+        .kisi-format-popover {
+            position: fixed;
+            z-index: 1200;
+            display: none;
+            align-items: center;
+            gap: 4px;
+            background: #0b1f33;
+            color: #ffffff;
+            padding: 5px 8px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.28);
+        }
+        .kisi-format-popover.is-open { display: inline-flex; }
+        .kisi-fmt-btn {
+            background: rgba(255, 255, 255, 0.12);
+            color: #f8fafc;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 6px;
+            padding: 4px 9px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            line-height: 1.2;
+            transition: background 0.12s ease, border-color 0.12s ease;
+        }
+        .kisi-fmt-btn:hover { background: rgba(255, 255, 255, 0.24); }
+        .kisi-fmt-btn.is-active { background: #0f766e; border-color: #2dd4bf; color: #ffffff; }
+        .kisi-fmt-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.2); margin: 0 2px; }
         .author-row {
             display: grid;
             grid-template-columns: 48px 1.15fr 1.65fr 1fr auto 28px;
@@ -1415,6 +1444,16 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             🚀 Simpan ke Galley OJS
         </button>
     </div>
+</div>
+
+<!-- Floating Typography Toolbar when highlighting text inside paragraph blocks -->
+<div id="kisiTextFormatPopover" class="kisi-format-popover" role="toolbar" aria-label="Tipografi Teks Terpilih">
+    <span style="font-size:10.5px;color:#cbd5e1;font-weight:600;padding:0 4px;">Tipografi:</span>
+    <button type="button" class="kisi-fmt-btn" id="fmtBtnBold" onmousedown="event.preventDefault()" onclick="applySelectionTypography('bold')" title="Tebal (Bold)"><strong>B</strong></button>
+    <button type="button" class="kisi-fmt-btn" id="fmtBtnItalic" onmousedown="event.preventDefault()" onclick="applySelectionTypography('italic')" title="Miring (Italic)"><em>I</em></button>
+    <button type="button" class="kisi-fmt-btn" id="fmtBtnBoldItalic" onmousedown="event.preventDefault()" onclick="applySelectionTypography('bolditalic')" title="Tebal &amp; Miring (Bold Italic)"><strong><em>BI</em></strong></button>
+    <span class="kisi-fmt-sep"></span>
+    <button type="button" class="kisi-fmt-btn" id="fmtBtnClear" onmousedown="event.preventDefault()" onclick="applySelectionTypography('clear')" title="Hapus format Bold/Italic pada pilihan">✕</button>
 </div>
 
 <script>
@@ -2571,7 +2610,7 @@ function renderBodySectionsEditor(flashTarget = null) {
                 `;
             } else {
                 item.innerHTML = blockHeaderHtml + `
-                    <textarea rows="3" oninput="articleState.sections['${secKey}'][${bIdx}].text = this.value; updateLiveItalicPreview(this, this.value)" onblur="this.value = normalizeParagraphSpacingJs(this.value); articleState.sections['${secKey}'][${bIdx}].text = this.value; updateLiveItalicPreview(this, this.value);">${escapeHtml(blk.text || '')}</textarea>
+                    <textarea rows="3" data-rich-typography="1" placeholder="Ketik isi paragraf... (Sorot teks dengan pointer untuk memunculkan menu Bold / Italic)" oninput="articleState.sections['${secKey}'][${bIdx}].text = this.value; updateLiveItalicPreview(this, this.value)" onblur="this.value = normalizeParagraphSpacingJs(this.value); articleState.sections['${secKey}'][${bIdx}].text = this.value; updateLiveItalicPreview(this, this.value);">${escapeHtml(blk.text || '')}</textarea>
                     <div class="kisi-italic-preview-slot">${buildItalicPreviewHtmlBar(blk.text || '')}</div>
                 `;
             }
@@ -4080,31 +4119,56 @@ function escapeHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
-function renderInlineItalicPreviewHtml(str) {
-    if (typeof str !== 'string' || str === '') return '';
-    let out = '';
-    const rx = /<(i|em)\b[^>]*>([\s\S]*?)<\/\1>/gi;
-    let lastIdx = 0;
-    let match;
-    while ((match = rx.exec(str)) !== null) {
-        if (match.index > lastIdx) {
-            out += escapeHtml(str.slice(lastIdx, match.index));
+function splitInlineStyleSegmentsJs(str) {
+    if (typeof str !== 'string' || str === '') return [];
+    const tokens = str.split(/(<\s*\/?\s*(?:i|em|b|strong)\s*>)/gi).filter(Boolean);
+    let boldDepth = 0;
+    let italicDepth = 0;
+    const out = [];
+    for (const tok of tokens) {
+        const m = tok.match(/^<\s*(\/?)\s*(i|em|b|strong)\s*>$/i);
+        if (m) {
+            const isClose = m[1] === '/';
+            const tag = m[2].toLowerCase();
+            if (tag === 'b' || tag === 'strong') {
+                boldDepth = isClose ? Math.max(0, boldDepth - 1) : boldDepth + 1;
+            } else {
+                italicDepth = isClose ? Math.max(0, italicDepth - 1) : italicDepth + 1;
+            }
+            continue;
         }
-        out += '<em style="font-style:italic;color:#0f172a;background:#fef9c3;padding:0 3px;border-radius:3px;">' + escapeHtml(match[2]) + '</em>';
-        lastIdx = rx.lastIndex;
-    }
-    if (lastIdx < str.length) {
-        out += escapeHtml(str.slice(lastIdx));
+        const b = boldDepth > 0;
+        const i = italicDepth > 0;
+        const last = out.length > 0 ? out[out.length - 1] : null;
+        if (last && last.bold === b && last.italic === i) {
+            last.text += tok;
+        } else {
+            out.push({ text: tok, bold: b, italic: i });
+        }
     }
     return out;
 }
 
+function renderInlineItalicPreviewHtml(str) {
+    if (typeof str !== 'string' || str === '') return '';
+    return splitInlineStyleSegmentsJs(str).map(seg => {
+        let safe = escapeHtml(seg.text);
+        if (seg.italic) {
+            safe = '<em style="font-style:italic;color:#0f172a;background:#fef9c3;padding:0 3px;border-radius:3px;">' + safe + '</em>';
+        }
+        if (seg.bold) {
+            safe = '<strong style="font-weight:700;color:#0f172a;">' + safe + '</strong>';
+        }
+        return safe;
+    }).join('');
+}
+
 function buildItalicPreviewHtmlBar(str) {
-    if (typeof str !== 'string' || !/<(?:i|em)\b[^>]*>[\s\S]*?<\/(?:i|em)>/i.test(str)) {
+    if (typeof str !== 'string' || !/<\s*(?:i|em|b|strong)\b[^>]*>[\s\S]*?<\s*\/\s*(?:i|em|b|strong)\s*>/i.test(str)) {
         return '';
     }
     return '<div class="kisi-italic-live-preview" style="margin-top:5px;padding:6px 10px;border-radius:6px;background:#f8fafc;border:1px dashed #cbd5e1;font-size:12.5px;line-height:1.5;color:#334155;">'
-        + '<span style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.03em;margin-right:6px;">Pratinjau Cetak Miring:</span>'
+        + '<span style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.03em;margin-right:6px;">Pratinjau Tipografi:</span>'
         + renderInlineItalicPreviewHtml(str)
         + '</div>';
 }
@@ -4116,8 +4180,161 @@ function updateLiveItalicPreview(el, text) {
     host.innerHTML = buildItalicPreviewHtmlBar(text || '');
 }
 
+let activeRichTextarea = null;
+
+function hideTextFormatPopover() {
+    const pop = document.getElementById('kisiTextFormatPopover');
+    if (pop) pop.classList.remove('is-open');
+}
+
+function isRangeWrappedWithTag(val, start, end, tagName) {
+    const sel = val.slice(start, end);
+    const rxOuterNest = new RegExp(`^\\s*(?:<(?:b|strong|i|em)>\\s*)*<${tagName}>[\\s\\S]*<\\/${tagName}>(?:\\s*<\\/(?:b|strong|i|em)>)*\\s*$`, 'i');
+    if (rxOuterNest.test(sel)) return 'inner';
+    const before = val.slice(Math.max(0, start - 24), start);
+    const after = val.slice(end, end + 24);
+    const rxBefore = new RegExp(`<${tagName}>(?:\\s*<(?:b|strong|i|em)>)*\\s*$`, 'i');
+    const rxAfter = new RegExp(`^\\s*(?:<\\/(?:b|strong|i|em)>\\s*)*<\\/${tagName}>`, 'i');
+    if (rxBefore.test(before) && rxAfter.test(after)) return 'outer';
+    return '';
+}
+
+function showTextFormatPopoverForTextarea(ta, clientX = null, clientY = null) {
+    const pop = document.getElementById('kisiTextFormatPopover');
+    if (!pop || !ta) return;
+    const start = ta.selectionStart || 0;
+    const end = ta.selectionEnd || 0;
+    if (end <= start) {
+        hideTextFormatPopover();
+        return;
+    }
+
+    activeRichTextarea = ta;
+    const val = ta.value || '';
+    const hasB = !!isRangeWrappedWithTag(val, start, end, 'b');
+    const hasI = !!isRangeWrappedWithTag(val, start, end, 'i');
+    const btnB = document.getElementById('fmtBtnBold');
+    const btnI = document.getElementById('fmtBtnItalic');
+    const btnBI = document.getElementById('fmtBtnBoldItalic');
+    if (btnB) btnB.classList.toggle('is-active', hasB && !hasI);
+    if (btnI) btnI.classList.toggle('is-active', hasI && !hasB);
+    if (btnBI) btnBI.classList.toggle('is-active', hasB && hasI);
+
+    pop.classList.add('is-open');
+    const popRect = pop.getBoundingClientRect();
+    const taRect = ta.getBoundingClientRect();
+
+    let posX = (typeof clientX === 'number' && clientX > 0) ? (clientX - popRect.width / 2) : (taRect.left + taRect.width / 2 - popRect.width / 2);
+    let posY = (typeof clientY === 'number' && clientY > 0) ? (clientY - popRect.height - 14) : (taRect.top - popRect.height - 8);
+    if (posY < 10) {
+        posY = (typeof clientY === 'number' && clientY > 0) ? (clientY + 18) : (taRect.bottom + 8);
+    }
+    posX = Math.max(10, Math.min(window.innerWidth - popRect.width - 10, posX));
+    posY = Math.max(10, Math.min(window.innerHeight - popRect.height - 10, posY));
+
+    pop.style.left = `${Math.round(posX)}px`;
+    pop.style.top = `${Math.round(posY)}px`;
+}
+
+function toggleTagOnSlice(rawSlice, before, after, tagName) {
+    const wrapState = isRangeWrappedWithTag(before + rawSlice + after, before.length, before.length + rawSlice.length, tagName);
+    if (wrapState === 'outer') {
+        const cleanBefore = before.replace(new RegExp(`<${tagName}>\\s*$`, 'i'), '');
+        const cleanAfter = after.replace(new RegExp(`^\\s*<\\/${tagName}>`, 'i'), '');
+        return { before: cleanBefore, mid: rawSlice, after: cleanAfter };
+    }
+    if (wrapState === 'inner') {
+        const unwrapped = rawSlice.replace(new RegExp(`^(\\s*)<${tagName}>([\\s\\S]*)<\\/${tagName}>(\\s*)$`, 'i'), '$1$2$3');
+        return { before, mid: unwrapped, after };
+    }
+    const cleanMid = rawSlice.replace(new RegExp(`</?${tagName}>`, 'gi'), '');
+    const m = cleanMid.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    if (!m || !m[2]) return { before, mid: rawSlice, after };
+    return { before, mid: `${m[1]}<${tagName}>${m[2]}</${tagName}>${m[3]}`, after };
+}
+
+function applySelectionTypography(mode) {
+    const ta = activeRichTextarea;
+    if (!ta) return;
+    const start = ta.selectionStart || 0;
+    const end = ta.selectionEnd || 0;
+    if (end <= start) {
+        hideTextFormatPopover();
+        return;
+    }
+
+    const val = ta.value || '';
+    let before = val.slice(0, start);
+    let mid = val.slice(start, end);
+    let after = val.slice(end);
+
+    if (mode === 'clear' || (mode === 'bolditalic' && isRangeWrappedWithTag(val, start, end, 'b') && isRangeWrappedWithTag(val, start, end, 'i'))) {
+        mid = mid.replace(/<\/?(?:b|strong|i|em)>/gi, '');
+        before = before.replace(/(?:<(?:b|strong|i|em)>\s*)+$/i, '');
+        after = after.replace(/^(?:\s*<\/(?:b|strong|i|em)>)+/i, '');
+    } else if (mode === 'bold') {
+        ({ before, mid, after } = toggleTagOnSlice(mid, before, after, 'b'));
+    } else if (mode === 'italic') {
+        ({ before, mid, after } = toggleTagOnSlice(mid, before, after, 'i'));
+    } else if (mode === 'bolditalic') {
+        const stripped = mid.replace(/<\/?(?:b|strong|i|em)>/gi, '');
+        const m = stripped.match(/^(\s*)([\s\S]*?)(\s*)$/);
+        if (m && m[2]) {
+            mid = `${m[1]}<b><i>${m[2]}</i></b>${m[3]}`;
+        }
+    }
+
+    ta.value = before + mid + after;
+    const newStart = before.length;
+    const newEnd = before.length + mid.length;
+    ta.focus();
+    ta.setSelectionRange(newStart, newEnd);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    updateLiveItalicPreview(ta, ta.value);
+    markArticleHistoryDirty();
+    showTextFormatPopoverForTextarea(ta);
+}
+
+function initParagraphTypographyPopover() {
+    const bodyHost = document.getElementById('bodySectionsContainer');
+    if (bodyHost) {
+        bodyHost.addEventListener('mouseup', (ev) => {
+            const ta = ev.target && ev.target.closest ? ev.target.closest('textarea[data-rich-typography="1"]') : null;
+            if (!ta) return;
+            const cx = ev.clientX;
+            const cy = ev.clientY;
+            setTimeout(() => {
+                if ((ta.selectionEnd || 0) > (ta.selectionStart || 0)) {
+                    showTextFormatPopoverForTextarea(ta, cx, cy);
+                } else {
+                    hideTextFormatPopover();
+                }
+            }, 15);
+        });
+        bodyHost.addEventListener('keyup', (ev) => {
+            const ta = ev.target && ev.target.closest ? ev.target.closest('textarea[data-rich-typography="1"]') : null;
+            if (!ta) return;
+            if ((ta.selectionEnd || 0) > (ta.selectionStart || 0)) {
+                showTextFormatPopoverForTextarea(ta);
+            } else {
+                hideTextFormatPopover();
+            }
+        });
+    }
+
+    document.addEventListener('mousedown', (ev) => {
+        const pop = document.getElementById('kisiTextFormatPopover');
+        if (!pop || !pop.classList.contains('is-open')) return;
+        if (pop.contains(ev.target)) return;
+        if (ev.target && ev.target.closest && ev.target.closest('textarea[data-rich-typography="1"]')) return;
+        hideTextFormatPopover();
+    });
+    window.addEventListener('scroll', hideTextFormatPopover, { passive: true });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     populateFormFromState();
+    initParagraphTypographyPopover();
     const layoutEl = document.querySelector('.studio-layout');
     if (layoutEl) {
         layoutEl.addEventListener('input', () => markArticleHistoryDirty());

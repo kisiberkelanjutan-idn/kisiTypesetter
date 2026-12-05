@@ -589,14 +589,16 @@ class LatinAutoItalicizer
         }
 
         // 3. Apply automatic italicization ONLY on segments outside existing <i>...</i> tags
-        //    so author/editor custom italics are preserved intact without double-wrapping!
-        $segments = self::splitInlineItalicSegments($out);
+        //    so author/editor custom italics (and bold <b>...</b> spans) are preserved intact!
+        $segments = self::splitInlineStyleSegments($out);
         $rebuilt = '';
         foreach ($segments as $seg) {
             if ($seg['italic']) {
-                $rebuilt .= '<i>' . $seg['text'] . '</i>';
+                $inner = '<i>' . $seg['text'] . '</i>';
+                $rebuilt .= $seg['bold'] ? ('<b>' . $inner . '</b>') : $inner;
             } else {
-                $rebuilt .= self::italicizePlainSegment($seg['text'], $lang, $extraSpeciesEpithets, $ignoreSet, $contextMode);
+                $formattedSeg = self::italicizePlainSegment($seg['text'], $lang, $extraSpeciesEpithets, $ignoreSet, $contextMode);
+                $rebuilt .= $seg['bold'] ? ('<b>' . $formattedSeg . '</b>') : $formattedSeg;
             }
         }
 
@@ -604,101 +606,138 @@ class LatinAutoItalicizer
     }
 
     /**
-     * Normalize `<em>` to `<i>`, collapse nested tags, merge adjacent `</i> <i>` inside multi-word spans
-     * if separated accidentally? (no — keep intentional distinct italics separate unless nested), and drop stray unbalanced tags.
+     * Normalize inline typography tags (`<em>` -> `<i>`, `<strong>` -> `<b>`),
+     * preserve nested bold/italic cleanly, and drop empty/unbalanced tags.
      */
     public static function normalizeInlineItalicTags(string $text): string
     {
-        if ($text === '' || (stripos($text, '<i') === false && stripos($text, '<em') === false)) {
+        if (
+            $text === ''
+            || (stripos($text, '<i') === false && stripos($text, '<em') === false && stripos($text, '<b') === false && stripos($text, '<strong') === false)
+        ) {
             return $text;
         }
 
         $s = (string) preg_replace('#<\s*(/?)\s*em\s*>#iu', '<$1i>', $text);
-        $s = (string) preg_replace('#<\s*i\s*>#iu', '<i>', $s);
-        $s = (string) preg_replace('#<\s*/\s*i\s*>#iu', '</i>', $s);
+        $s = (string) preg_replace('#<\s*(/?)\s*strong\s*>#iu', '<$1b>', $s);
+        $s = (string) preg_replace('#<\s*(/?)\s*(i|b)\s*>#iu', '<$1$2>', $s);
 
-        $tokens = preg_split('#(</?i>)#u', $s, -1, PREG_SPLIT_DELIM_CAPTURE);
-        if (!is_array($tokens)) {
-            return $s;
-        }
-
-        $depth = 0;
+        $segments = self::splitInlineStyleSegments($s);
         $clean = '';
-        $buf = '';
-        foreach ($tokens as $tok) {
-            if ($tok === '<i>') {
-                $depth++;
-            } elseif ($tok === '</i>') {
-                if ($depth > 0) {
-                    $depth--;
-                    if ($depth === 0) {
-                        if (trim($buf) === '') {
-                            $clean .= $buf;
-                        } else {
-                            if (preg_match('/^(\s*)(.*?)(\s*)$/us', $buf, $m)) {
-                                $clean .= $m[1] . '<i>' . $m[2] . '</i>' . $m[3];
-                            } else {
-                                $clean .= '<i>' . $buf . '</i>';
-                            }
-                        }
-                        $buf = '';
-                    }
+        foreach ($segments as $seg) {
+            $t = $seg['text'];
+            if ($t === '') {
+                continue;
+            }
+            if (!$seg['bold'] && !$seg['italic']) {
+                $clean .= $t;
+                continue;
+            }
+            if (trim($t) === '') {
+                $clean .= $t;
+                continue;
+            }
+            if (preg_match('/^(\s*)(.*?)(\s*)$/us', $t, $m)) {
+                $core = $m[2];
+                if ($seg['italic']) {
+                    $core = '<i>' . $core . '</i>';
                 }
-            } else {
-                if ($depth > 0) {
-                    $buf .= $tok;
-                } else {
-                    $clean .= $tok;
+                if ($seg['bold']) {
+                    $core = '<b>' . $core . '</b>';
                 }
+                $clean .= $m[1] . $core . $m[3];
             }
         }
-        if ($buf !== '') {
-            $clean .= $buf;
-        }
 
+        $clean = (string) preg_replace('#</i>(\s*)<i>#u', '$1', $clean);
+        $clean = (string) preg_replace('#</b>(\s*)<b>#u', '$1', $clean);
         return $clean;
     }
 
     /**
-     * Strip `<i>` and `<em>` tags while keeping all inner text intact.
+     * Strip `<i>`, `<em>`, `<b>`, and `<strong>` tags while keeping all inner text intact.
      */
     public static function stripInlineTags(string $text): string
     {
-        if ($text === '' || (stripos($text, '<i') === false && stripos($text, '<em') === false)) {
+        if (
+            $text === ''
+            || (stripos($text, '<i') === false && stripos($text, '<em') === false && stripos($text, '<b') === false && stripos($text, '<strong') === false)
+        ) {
             return $text;
         }
-        return (string) preg_replace('#<\s*/?\s*(?:i|em)\s*>#iu', '', $text);
+        return (string) preg_replace('#<\s*/?\s*(?:i|em|b|strong)\s*>#iu', '', $text);
     }
 
     /**
-     * Split a string containing `<i>...</i>` (or `<em>...</em>`) into ordered runs.
+     * Split a string containing inline `<i>`/`<em>` and `<b>`/`<strong>` tags into ordered runs.
+     * Merges adjacent runs with identical bold/italic flags cleanly.
+     *
+     * @return array<int, array{text: string, bold: bool, italic: bool}>
+     */
+    public static function splitInlineStyleSegments(string $text): array
+    {
+        if ($text === '') {
+            return [];
+        }
+        if (
+            stripos($text, '<i') === false
+            && stripos($text, '<em') === false
+            && stripos($text, '<b') === false
+            && stripos($text, '<strong') === false
+        ) {
+            return [['text' => $text, 'bold' => false, 'italic' => false]];
+        }
+
+        $tokens = preg_split('#(<\s*/?\s*(?:i|em|b|strong)\s*>)#iu', $text, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        if (!is_array($tokens)) {
+            return [['text' => self::stripInlineTags($text), 'bold' => false, 'italic' => false]];
+        }
+
+        $boldDepth = 0;
+        $italicDepth = 0;
+        $out = [];
+        foreach ($tokens as $tok) {
+            if (preg_match('#^<\s*(/?)\s*(i|em|b|strong)\s*>$#iu', $tok, $tm)) {
+                $isClose = $tm[1] === '/';
+                $tag = strtolower($tm[2]);
+                if ($tag === 'b' || $tag === 'strong') {
+                    $boldDepth = $isClose ? max(0, $boldDepth - 1) : ($boldDepth + 1);
+                } else {
+                    $italicDepth = $isClose ? max(0, $italicDepth - 1) : ($italicDepth + 1);
+                }
+                continue;
+            }
+            if ($tok === '') {
+                continue;
+            }
+            $isB = $boldDepth > 0;
+            $isI = $italicDepth > 0;
+            $cnt = count($out);
+            if ($cnt > 0 && $out[$cnt - 1]['bold'] === $isB && $out[$cnt - 1]['italic'] === $isI) {
+                $out[$cnt - 1]['text'] .= $tok;
+            } else {
+                $out[] = ['text' => $tok, 'bold' => $isB, 'italic' => $isI];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Split a string containing `<i>...</i>` (or `<em>...</em>`) into ordered runs (preserves backwards compatibility).
      *
      * @return array<int, array{text: string, italic: bool}>
      */
     public static function splitInlineItalicSegments(string $text): array
     {
-        if ($text === '') {
-            return [];
-        }
-        $norm = self::normalizeInlineItalicTags($text);
-        if (strpos($norm, '<i>') === false) {
-            return [['text' => $norm, 'italic' => false]];
-        }
-
-        $parts = preg_split('#(<i>.*?</i>)#us', $norm, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
-        if (!is_array($parts)) {
-            return [['text' => self::stripInlineTags($norm), 'italic' => false]];
-        }
-
+        $styleSegs = self::splitInlineStyleSegments($text);
         $out = [];
-        foreach ($parts as $part) {
-            if (strpos($part, '<i>') === 0 && substr($part, -4) === '</i>') {
-                $inner = substr($part, 3, -4);
-                if ($inner !== '') {
-                    $out[] = ['text' => $inner, 'italic' => true];
-                }
-            } elseif ($part !== '') {
-                $out[] = ['text' => $part, 'italic' => false];
+        foreach ($styleSegs as $seg) {
+            $cnt = count($out);
+            if ($cnt > 0 && $out[$cnt - 1]['italic'] === $seg['italic']) {
+                $out[$cnt - 1]['text'] .= $seg['text'];
+            } else {
+                $out[] = ['text' => $seg['text'], 'italic' => $seg['italic']];
             }
         }
         return $out;

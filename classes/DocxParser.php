@@ -1153,9 +1153,10 @@ class DocxParser
     }
 
     /**
-     * Extract text while preserving partial Word italic runs (<w:i/> / <w:iCs/>) as <i>...</i> markers.
-     * Skips wrapping if every non-whitespace run is italic (or Heading3 reverse-italic style) so whole-paragraph
-     * italics or all-italic template elements are returned as clean plain text.
+     * Extract text while preserving partial Word bold (<w:b/> / <w:bCs/>) as <b>...</b>
+     * and partial Word italic runs (<w:i/> / <w:iCs/>) as <i>...</i> markers.
+     * Skips wrapping an attribute if every non-whitespace run shares it (e.g. Heading2 bold,
+     * Heading3 reverse-italic, or whole-paragraph italics) so template headings stay clean text.
      */
     public static function getParagraphRichItalicText(DOMElement $el, DOMXPath $xpath, string $pStyle = ''): string
     {
@@ -1189,6 +1190,7 @@ class DocxParser
             }
 
             $isItalic = false;
+            $isBold = false;
             if ($run instanceof DOMElement) {
                 foreach ($xpath->query('./w:rPr/w:i | ./w:rPr/w:iCs', $run) as $iEl) {
                     if (!$iEl instanceof DOMElement) {
@@ -1200,47 +1202,70 @@ class DocxParser
                         break;
                     }
                 }
+                foreach ($xpath->query('./w:rPr/w:b | ./w:rPr/w:bCs', $run) as $bEl) {
+                    if (!$bEl instanceof DOMElement) {
+                        continue;
+                    }
+                    $attrVal = strtolower(trim($bEl->getAttribute('w:val')));
+                    if ($attrVal === '' || !in_array($attrVal, ['0', 'false', 'off'], true)) {
+                        $isBold = true;
+                        break;
+                    }
+                }
             }
 
             $segCount = count($segments);
-            if ($segCount > 0 && $segments[$segCount - 1]['italic'] === $isItalic) {
+            if ($segCount > 0 && $segments[$segCount - 1]['italic'] === $isItalic && $segments[$segCount - 1]['bold'] === $isBold) {
                 $segments[$segCount - 1]['text'] .= $valStr;
             } else {
-                $segments[] = ['text' => $valStr, 'italic' => $isItalic];
+                $segments[] = ['text' => $valStr, 'italic' => $isItalic, 'bold' => $isBold];
             }
         }
 
         $nonWsTotal = 0;
         $nonWsItalic = 0;
+        $nonWsBold = 0;
         foreach ($segments as $seg) {
             $len = mb_strlen(preg_replace('/\s+/u', '', $seg['text']), 'UTF-8');
             $nonWsTotal += $len;
             if ($seg['italic']) {
                 $nonWsItalic += $len;
             }
+            if ($seg['bold']) {
+                $nonWsBold += $len;
+            }
         }
 
-        // Only emit <i>...</i> when italics are partial within the paragraph/cell
-        if ($nonWsTotal === 0 || $nonWsItalic === 0 || $nonWsItalic >= $nonWsTotal) {
+        $hasPartialItalic = ($nonWsTotal > 0 && $nonWsItalic > 0 && $nonWsItalic < $nonWsTotal);
+        $hasPartialBold = ($nonWsTotal > 0 && $nonWsBold > 0 && $nonWsBold < $nonWsTotal);
+        if (!$hasPartialItalic && !$hasPartialBold) {
             return $plain;
         }
 
         $out = '';
         foreach ($segments as $seg) {
             $t = $seg['text'];
-            if (!$seg['italic'] || trim($t) === '') {
+            $useBold = $hasPartialBold && $seg['bold'];
+            $useItalic = $hasPartialItalic && $seg['italic'];
+            if ((!$useBold && !$useItalic) || trim($t) === '') {
                 $out .= $t;
                 continue;
             }
             if (preg_match('/^(\s*)(.*?)(\s*)$/us', $t, $m)) {
-                $out .= $m[1] . '<i>' . $m[2] . '</i>' . $m[3];
+                $inner = $m[2];
+                if ($useItalic) {
+                    $inner = '<i>' . $inner . '</i>';
+                }
+                if ($useBold) {
+                    $inner = '<b>' . $inner . '</b>';
+                }
+                $out .= $m[1] . $inner . $m[3];
             } else {
-                $out .= '<i>' . $t . '</i>';
+                $inner = $useItalic ? ('<i>' . $t . '</i>') : $t;
+                $out .= $useBold ? ('<b>' . $inner . '</b>') : $inner;
             }
         }
 
-        // Collapse adjacent space-separated italic spans split across Word runs
-        $out = (string) preg_replace('#</i>(\s+)<i>#u', '$1', $out);
         return LatinAutoItalicizer::normalizeInlineItalicTags($out);
     }
 

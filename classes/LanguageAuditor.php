@@ -601,21 +601,24 @@ class LanguageAuditor
                 $issues = array_merge($issues, self::checkSingleSpaceRule($text, 'id', $fieldPath, $fieldLabel));
             }
 
-            // 2. Identify inline italic spans (<i>...</i> or <em>...</em>), HTML tag brackets, and parenthetical spans (...)
+            // 2. Identify inline formatting tags (<i>/<em>/<b>/<strong>) and parenthetical spans (...)
             $tagRanges = [];
             $italicRanges = [];
-            if (preg_match_all('#<\s*(/?)\s*(?:i|em)\b[^>]*>#iu', $text, $tm, PREG_OFFSET_CAPTURE)) {
-                $openStart = null;
+            if (preg_match_all('#<\s*(/?)\s*(i|em|b|strong)\b[^>]*>#iu', $text, $tm, PREG_OFFSET_CAPTURE)) {
+                $openItalicStart = null;
                 foreach ($tm[0] as $idx => $tagMatch) {
                     $tStart = $tagMatch[1];
                     $tEnd = $tStart + strlen($tagMatch[0]);
                     $tagRanges[] = [$tStart, $tEnd];
                     $isClose = ($tm[1][$idx][0] ?? '') === '/';
-                    if (!$isClose && $openStart === null) {
-                        $openStart = $tEnd;
-                    } elseif ($isClose && $openStart !== null) {
-                        $italicRanges[] = [$openStart, $tStart];
-                        $openStart = null;
+                    $tagName = strtolower((string) ($tm[2][$idx][0] ?? ''));
+                    if ($tagName === 'i' || $tagName === 'em') {
+                        if (!$isClose && $openItalicStart === null) {
+                            $openItalicStart = $tEnd;
+                        } elseif ($isClose && $openItalicStart !== null) {
+                            $italicRanges[] = [$openItalicStart, $tStart];
+                            $openItalicStart = null;
+                        }
                     }
                 }
             }
@@ -750,13 +753,26 @@ class LanguageAuditor
             } else {
                 $issues = array_merge($issues, self::checkSingleSpaceRule($text, 'en', $fieldPath, $fieldLabel));
             }
+            $enTagRanges = [];
+            if (preg_match_all('#<\s*(/?)\s*(?:i|em|b|strong)\b[^>]*>#iu', $text, $etm, PREG_OFFSET_CAPTURE)) {
+                foreach ($etm[0] as $tagMatch) {
+                    $enTagRanges[] = [$tagMatch[1], $tagMatch[1] + strlen($tagMatch[0])];
+                }
+            }
             if (preg_match_all('/[A-Za-z]+(?:[\-\'][A-Za-z]+)*/', $text, $matches, PREG_OFFSET_CAPTURE)) {
                 foreach ($matches[0] as $match) {
                     $token = $match[0];
                     $offset = $match[1];
                     $lower = strtolower($token);
 
-                    if (self::shouldSkipToken($token, $lower, $text, $offset, $ignoreSet)) {
+                    $insideEnTag = false;
+                    foreach ($enTagRanges as $rg) {
+                        if ($offset >= $rg[0] && $offset < $rg[1]) {
+                            $insideEnTag = true;
+                            break;
+                        }
+                    }
+                    if ($insideEnTag || self::shouldSkipToken($token, $lower, $text, $offset, $ignoreSet)) {
                         continue;
                     }
 

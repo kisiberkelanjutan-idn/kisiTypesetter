@@ -2079,8 +2079,57 @@ assertTrue(
 assertTrue(
     strpos($studioLatestSrc2, 'ORIGINAL RESEARCH (QUALITATIVE STUDY)') !== false
         && strpos($studioLatestSrc2, 'isQualitativeOriginalResearchType(') !== false
-        && strpos($studioLatestSrc2, 'hasCombinedResultsDiscussionType(') !== false,
-    'Studio UI wires ORIGINAL RESEARCH (QUALITATIVE STUDY) preset and combined results-discussion mode'
+        && strpos($studioLatestSrc2, 'hasCombinedResultsDiscussionType(') !== false
+        && strpos($studioLatestSrc2, 'kisiTextFormatPopover') !== false
+        && strpos($studioLatestSrc2, 'applySelectionTypography(') !== false,
+    'Studio UI wires ORIGINAL RESEARCH (QUALITATIVE STUDY) preset and pointer bold/italic typography popover'
+);
+
+// 23. Verify inline Bold + Italic typography across LatinAutoItalicizer, DocxGenerator, DocxParser round-trip, JatsXmlGenerator, and JatsHtmlRenderer
+$styleSegs = LatinAutoItalicizer::splitInlineStyleSegments('<b>Informan 1:</b> <i>"Saya merasa terbantu, <b>terutama</b> saat menyusui."</i>');
+assertTrue(
+    count($styleSegs) === 4
+        && ($styleSegs[0]['bold'] === true && $styleSegs[0]['italic'] === false && $styleSegs[0]['text'] === 'Informan 1:')
+        && ($styleSegs[2]['bold'] === false && $styleSegs[2]['italic'] === true)
+        && ($styleSegs[3]['bold'] === true && $styleSegs[3]['italic'] === true && $styleSegs[3]['text'] === 'terutama'),
+    'LatinAutoItalicizer::splitInlineStyleSegments parses bold, italic, and nested bold+italic runs cleanly'
+);
+
+$formattedDialogue = LatinAutoItalicizer::formatText('<b>Informan 1 (Ibu):</b> <i>"Saya bingung tentang ASI eksklusif."</i>', 'id');
+assertTrue(
+    strpos($formattedDialogue, '<b>Informan 1 (Ibu):</b>') !== false
+        && strpos($formattedDialogue, '<i>"Saya bingung tentang ASI eksklusif."</i>') !== false,
+    'LatinAutoItalicizer::formatText preserves inline bold and italic spans on qualitative dialogue transcripts'
+);
+
+$qualRichArticle = $qualArticle;
+$qualRichArticle['sections']['hasil'] = [
+    [
+        'type' => 'paragraph',
+        'text' => '<b>Informan 1:</b> <i>"Awalnya saya ragu memberikan kolostrum kepada bayi."</i> Pernyataan tersebut menunjukkan hambatan awal.',
+    ],
+];
+$tmpRichDocx = sys_get_temp_dir() . '/kisi_test_rich_typo_' . uniqid() . '.docx';
+assertTrue(DocxGenerator::generate($qualRichArticle, $masterDocx, $tmpRichDocx), 'DocxGenerator builds DOCX with inline bold & italic qualitative transcript');
+
+$richParsed = DocxParser::parse($tmpRichDocx);
+@unlink($tmpRichDocx);
+$richParsedText = (string) ($richParsed['sections']['hasil'][0]['text'] ?? '');
+assertTrue(
+    strpos($richParsedText, '<b>Informan 1:</b>') !== false
+        && strpos($richParsedText, '<i>') !== false
+        && strpos($richParsedText, 'kolostrum') !== false,
+    'DocxParser round-trips partial inline bold and italic markers in qualitative dialogue transcripts'
+);
+
+$richJatsXml = JatsXmlGenerator::generate($qualRichArticle);
+$richHtml = JatsHtmlRenderer::renderFullTextHtml($richJatsXml, ['form_language_mode' => 'bilingual']);
+assertTrue(
+    strpos($richJatsXml, '<bold>Informan 1:</bold>') !== false
+        && strpos($richJatsXml, '<italic>"Awalnya saya ragu memberikan kolostrum kepada bayi."</italic>') !== false
+        && strpos($richHtml, '<strong>Informan 1:</strong>') !== false
+        && strpos($richHtml, '<em>"Awalnya saya ragu memberikan kolostrum kepada bayi."</em>') !== false,
+    'JatsXmlGenerator and JatsHtmlRenderer emit and render inline bold + italic tags faithfully'
 );
 
 if ($failures > 0) {

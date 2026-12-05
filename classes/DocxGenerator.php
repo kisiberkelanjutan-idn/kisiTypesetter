@@ -1574,26 +1574,29 @@ class DocxGenerator
             return;
         }
         $baseItalic = !empty($opts['italic']);
-        foreach (LatinAutoItalicizer::splitInlineItalicSegments($text) as $seg) {
+        foreach (LatinAutoItalicizer::splitInlineStyleSegments($text) as $seg) {
             $segText = (string) ($seg['text'] ?? '');
             if ($segText === '') {
                 continue;
             }
+            $segOpts = $opts;
+            if (!empty($seg['bold'])) {
+                $segOpts['bold'] = true;
+            }
             if (!empty($seg['italic'])) {
-                $runOpts = $opts;
                 if ($baseItalic) {
-                    $runOpts['italic'] = false;
-                    $runOpts['reverseItalic'] = true;
+                    $segOpts['italic'] = false;
+                    $segOpts['reverseItalic'] = true;
                 } else {
-                    $runOpts['italic'] = true;
+                    $segOpts['italic'] = true;
                 }
-                $parent->appendChild(self::createRun($dom, $segText, $runOpts));
+                $parent->appendChild(self::createRun($dom, $segText, $segOpts));
                 continue;
             }
             if ($baseItalic) {
                 // Keep outer italic runs (English abstracts / Heading3), applying Reverse Italics only on nested Latin terms
                 foreach (LatinTermFormatter::split($segText, false) as $segment) {
-                    $runOpts = $opts;
+                    $runOpts = $segOpts;
                     if ($segment['italic']) {
                         $runOpts['italic'] = false;
                         $runOpts['reverseItalic'] = true;
@@ -1603,7 +1606,7 @@ class DocxGenerator
                 continue;
             }
             foreach (LatinTermFormatter::split($segText, $withEnglish) as $segment) {
-                $runOpts = $opts;
+                $runOpts = $segOpts;
                 if ($segment['italic']) {
                     $runOpts['italic'] = true;
                 }

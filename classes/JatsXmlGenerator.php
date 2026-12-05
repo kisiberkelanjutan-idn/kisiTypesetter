@@ -835,24 +835,32 @@ class JatsXmlGenerator
         if ($text === '') {
             return;
         }
-        foreach (LatinAutoItalicizer::splitInlineItalicSegments($text) as $seg) {
+        foreach (LatinAutoItalicizer::splitInlineStyleSegments($text) as $seg) {
             $segText = (string) ($seg['text'] ?? '');
             if ($segText === '') {
                 continue;
             }
+            $isBold = !empty($seg['bold']);
+            $targetParent = $parent;
+            if ($isBold) {
+                $boldEl = $dom->createElement('bold');
+                $parent->appendChild($boldEl);
+                $targetParent = $boldEl;
+            }
+
             if (!empty($seg['italic'])) {
                 $italicEl = $dom->createElement('italic');
                 $italicEl->appendChild($dom->createTextNode($segText));
-                $parent->appendChild($italicEl);
+                $targetParent->appendChild($italicEl);
                 continue;
             }
             foreach (LatinTermFormatter::split($segText, $withEnglish) as $segment) {
                 if ($segment['italic']) {
                     $italicEl = $dom->createElement('italic');
                     $italicEl->appendChild($dom->createTextNode($segment['text']));
-                    $parent->appendChild($italicEl);
+                    $targetParent->appendChild($italicEl);
                 } else {
-                    $parent->appendChild($dom->createTextNode($segment['text']));
+                    $targetParent->appendChild($dom->createTextNode($segment['text']));
                 }
             }
         }
