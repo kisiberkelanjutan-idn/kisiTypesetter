@@ -352,16 +352,18 @@ class JatsXmlGenerator
             $am->appendChild($selfUri);
         }
 
-        $noAbstract = LanguageAuditor::isNoAbstractArticleType((string) ($data['article_type'] ?? 'ORIGINAL ARTICLE'));
+        $articleTypeStr = (string) ($data['article_type'] ?? 'ORIGINAL ARTICLE');
+        $noAbstract = LanguageAuditor::isNoAbstractArticleType($articleTypeStr);
+        $abLabels = LanguageAuditor::getAbstractSectionLabels($articleTypeStr);
 
         // The narrative abstract is omitted for DATA REPORT / LETTER, but Keywords and the TPB/SDGs
         // contribution statement remain mandatory for every category.
         if (!$noAbstract) {
             // Structured Abstract (Indonesian)
             $idParts = [
-                'Pendahuluan dan Metode' => trim($data['abstract_id']['pendahuluan_metode'] ?? ''),
-                'Hasil' => trim($data['abstract_id']['hasil'] ?? ''),
-                'Kesimpulan dan Saran' => trim($data['abstract_id']['kesimpulan_saran'] ?? ''),
+                $abLabels['id']['pendahuluan_metode'] => trim($data['abstract_id']['pendahuluan_metode'] ?? ''),
+                $abLabels['id']['hasil'] => trim($data['abstract_id']['hasil'] ?? ''),
+                $abLabels['id']['kesimpulan_saran'] => trim($data['abstract_id']['kesimpulan_saran'] ?? ''),
             ];
             $hasIdAbs = false;
             foreach ($idParts as $v) {
@@ -397,11 +399,15 @@ class JatsXmlGenerator
 
             // Structured English Abstract: primary <abstract xml:lang="en"> when English-only (or no ID abstract), <trans-abstract> otherwise
             $enParts = [
-                'Introduction and Methods' => trim($data['abstract_en']['intro_methods'] ?? ''),
-                'Results' => trim($data['abstract_en']['results'] ?? ''),
-                'Conclusions and Recommendations' => trim($data['abstract_en']['conclusions_recommendations'] ?? ''),
+                $abLabels['en']['intro_methods'] => trim($data['abstract_en']['intro_methods'] ?? ''),
+                $abLabels['en']['results'] => trim($data['abstract_en']['results'] ?? ''),
+                $abLabels['en']['conclusions_recommendations'] => trim($data['abstract_en']['conclusions_recommendations'] ?? ''),
             ];
-            if ($enParts['Introduction and Methods'] !== '' || $enParts['Results'] !== '' || $enParts['Conclusions and Recommendations'] !== '') {
+            if (
+                $enParts[$abLabels['en']['intro_methods']] !== ''
+                || $enParts[$abLabels['en']['results']] !== ''
+                || $enParts[$abLabels['en']['conclusions_recommendations']] !== ''
+            ) {
                 $enTagName = (!$hasIdAbs || $isEnglishOnly) ? 'abstract' : 'trans-abstract';
                 $absEn = $dom->createElement($enTagName);
                 $absEn->setAttribute('xml:lang', 'en');
@@ -580,24 +586,29 @@ class JatsXmlGenerator
             $appendBlocksInto($body, 'sec-body', $badanBlocks);
         }
 
-        $noAbstract = LanguageAuditor::isNoAbstractArticleType((string) ($data['article_type'] ?? 'ORIGINAL ARTICLE'));
-        $onlyIntroPopulated = empty($badanBlocks)
-            && !empty($data['sections']['pendahuluan'])
-            && empty($data['sections']['metode'])
-            && empty($data['sections']['hasil'])
-            && empty($data['sections']['pembahasan'])
-            && empty($data['sections']['kesimpulan_saran']);
+        $articleTypeStr = (string) ($data['article_type'] ?? 'ORIGINAL ARTICLE');
+        $noAbstract = LanguageAuditor::isNoAbstractArticleType($articleTypeStr);
+        $isCommunityService = LanguageAuditor::isCommunityServiceArticleType($articleTypeStr);
+        $sectionsData = $data['sections'] ?? [];
+        if ($isCommunityService && !empty($sectionsData['pembahasan'])) {
+            $sectionsData['hasil'] = array_merge((array) ($sectionsData['hasil'] ?? []), (array) $sectionsData['pembahasan']);
+            $sectionsData['pembahasan'] = [];
+        }
 
-        $sectionSpecs = [
-            'pendahuluan' => ['id' => 'sec-intro', 'type' => 'intro', 'title' => 'PENDAHULUAN'],
-            'metode' => ['id' => 'sec-methods', 'type' => 'methods', 'title' => 'METODE'],
-            'hasil' => ['id' => 'sec-results', 'type' => 'results', 'title' => 'HASIL'],
-            'pembahasan' => ['id' => 'sec-discussion', 'type' => 'discussion', 'title' => 'PEMBAHASAN'],
-            'kesimpulan_saran' => ['id' => 'sec-conclusions', 'type' => 'conclusions', 'title' => 'KESIMPULAN DAN SARAN'],
-        ];
+        $onlyIntroPopulated = empty($badanBlocks)
+            && !empty($sectionsData['pendahuluan'])
+            && empty($sectionsData['metode'])
+            && empty($sectionsData['hasil'])
+            && empty($sectionsData['pembahasan'])
+            && empty($sectionsData['kesimpulan_saran']);
+
+        $sectionSpecs = LanguageAuditor::getBodySectionSpecs($articleTypeStr);
+        if ($isCommunityService) {
+            unset($sectionSpecs['pembahasan']);
+        }
 
         foreach ($sectionSpecs as $secKey => $spec) {
-            $blocks = $data['sections'][$secKey] ?? [];
+            $blocks = $sectionsData[$secKey] ?? [];
             if (empty($blocks)) {
                 continue;
             }

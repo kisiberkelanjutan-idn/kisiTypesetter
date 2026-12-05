@@ -50,6 +50,67 @@ class LanguageAuditor
     }
 
     /**
+     * Determine whether an article category follows the Community Service Article structure
+     * (Kesimpulan dan Implikasi Praktis / HASIL DAN PEMBAHASAN / IMPLIKASI PRAKTIS).
+     */
+    public static function isCommunityServiceArticleType(string $articleType): bool
+    {
+        $norm = mb_strtoupper(trim($articleType), 'UTF-8');
+        if ($norm === '') {
+            return false;
+        }
+        return (bool) preg_match('/\b(?:COMMUNITY\s+SERVICE(?:\s+ARTICLES?)?|PENGABDIAN\s+(?:KEPADA\s+)?MASYARAKAT)\b/iu', $norm);
+    }
+
+    /**
+     * Return structured abstract heading labels (ID & EN) for the given article category.
+     *
+     * @return array{id: array<string, string>, en: array<string, string>}
+     */
+    public static function getAbstractSectionLabels(string $articleType): array
+    {
+        $isCommunity = self::isCommunityServiceArticleType($articleType);
+        return [
+            'id' => [
+                'pendahuluan_metode' => 'Pendahuluan dan Metode',
+                'hasil' => 'Hasil',
+                'kesimpulan_saran' => $isCommunity ? 'Kesimpulan dan Implikasi Praktis' : 'Kesimpulan dan Saran',
+            ],
+            'en' => [
+                'intro_methods' => 'Introduction and Methods',
+                'results' => 'Results',
+                'conclusions_recommendations' => $isCommunity ? 'Conclusions and Practical Implications' : 'Conclusions and Recommendations',
+            ],
+        ];
+    }
+
+    /**
+     * Return ordered main body section definitions keyed by canonical section slot.
+     *
+     * @return array<string, array{id: string, type: string, title: string}>
+     */
+    public static function getBodySectionSpecs(string $articleType): array
+    {
+        if (self::isCommunityServiceArticleType($articleType)) {
+            return [
+                'pendahuluan' => ['id' => 'sec-intro', 'type' => 'intro', 'title' => 'PENDAHULUAN'],
+                'metode' => ['id' => 'sec-methods', 'type' => 'methods', 'title' => 'METODE'],
+                'hasil' => ['id' => 'sec-results-discussion', 'type' => 'results|discussion', 'title' => 'HASIL DAN PEMBAHASAN'],
+                'pembahasan' => ['id' => 'sec-discussion', 'type' => 'discussion', 'title' => 'PEMBAHASAN'],
+                'kesimpulan_saran' => ['id' => 'sec-implications', 'type' => 'conclusions', 'title' => 'IMPLIKASI PRAKTIS'],
+            ];
+        }
+
+        return [
+            'pendahuluan' => ['id' => 'sec-intro', 'type' => 'intro', 'title' => 'PENDAHULUAN'],
+            'metode' => ['id' => 'sec-methods', 'type' => 'methods', 'title' => 'METODE'],
+            'hasil' => ['id' => 'sec-results', 'type' => 'results', 'title' => 'HASIL'],
+            'pembahasan' => ['id' => 'sec-discussion', 'type' => 'discussion', 'title' => 'PEMBAHASAN'],
+            'kesimpulan_saran' => ['id' => 'sec-conclusions', 'type' => 'conclusions', 'title' => 'KESIMPULAN DAN SARAN'],
+        ];
+    }
+
+    /**
      * Articles published in Volume 2 Nomor 1 and onward include Indonesian & English TPB/SDGs contribution statements.
      */
     public static function isVolume2Plus($volume): bool
@@ -240,7 +301,10 @@ class LanguageAuditor
         $ignoreSet = self::buildDynamicIgnoreSet($articleData);
         $issues = [];
         $seenKeys = [];
-        $noAbstract = self::isNoAbstractArticleType((string) ($articleData['article_type'] ?? 'ORIGINAL ARTICLE'));
+        $articleTypeStr = (string) ($articleData['article_type'] ?? 'ORIGINAL ARTICLE');
+        $noAbstract = self::isNoAbstractArticleType($articleTypeStr);
+        $absLabels = self::getAbstractSectionLabels($articleTypeStr);
+        $bodySpecs = self::getBodySectionSpecs($articleTypeStr);
 
         $addIssue = static function (array $issue) use (&$issues, &$seenKeys): void {
             $dedupKey = ($issue['field_path'] ?? '') . '|' . mb_strtolower((string) ($issue['found'] ?? ''), 'UTF-8') . '|' . ($issue['category'] ?? '');
@@ -262,9 +326,9 @@ class LanguageAuditor
         if (!$noAbstract) {
             // Audit Indonesian abstract fields whenever filled in Studio (used for DOCX/PDF even in English-Only JATS mode)
             $fixedFields = array_merge($fixedFields, [
-                ['path' => 'abstract_id.pendahuluan_metode', 'label' => 'Abstrak ID · Pendahuluan & Metode', 'lang' => 'id', 'text' => (string) ($articleData['abstract_id']['pendahuluan_metode'] ?? '')],
-                ['path' => 'abstract_id.hasil', 'label' => 'Abstrak ID · Hasil', 'lang' => 'id', 'text' => (string) ($articleData['abstract_id']['hasil'] ?? '')],
-                ['path' => 'abstract_id.kesimpulan_saran', 'label' => 'Abstrak ID · Kesimpulan & Saran', 'lang' => 'id', 'text' => (string) ($articleData['abstract_id']['kesimpulan_saran'] ?? '')],
+                ['path' => 'abstract_id.pendahuluan_metode', 'label' => 'Abstrak ID · ' . $absLabels['id']['pendahuluan_metode'], 'lang' => 'id', 'text' => (string) ($articleData['abstract_id']['pendahuluan_metode'] ?? '')],
+                ['path' => 'abstract_id.hasil', 'label' => 'Abstrak ID · ' . $absLabels['id']['hasil'], 'lang' => 'id', 'text' => (string) ($articleData['abstract_id']['hasil'] ?? '')],
+                ['path' => 'abstract_id.kesimpulan_saran', 'label' => 'Abstrak ID · ' . $absLabels['id']['kesimpulan_saran'], 'lang' => 'id', 'text' => (string) ($articleData['abstract_id']['kesimpulan_saran'] ?? '')],
             ]);
         }
         // Keywords & TPB/SDGs stay mandatory for every category, including DATA REPORT & LETTER
@@ -274,9 +338,9 @@ class LanguageAuditor
         }
         if (!$noAbstract) {
             $fixedFields = array_merge($fixedFields, [
-                ['path' => 'abstract_en.intro_methods', 'label' => 'Abstract EN · Introduction & Methods', 'lang' => 'en', 'text' => (string) ($articleData['abstract_en']['intro_methods'] ?? '')],
-                ['path' => 'abstract_en.results', 'label' => 'Abstract EN · Results', 'lang' => 'en', 'text' => (string) ($articleData['abstract_en']['results'] ?? '')],
-                ['path' => 'abstract_en.conclusions_recommendations', 'label' => 'Abstract EN · Conclusions & Recommendations', 'lang' => 'en', 'text' => (string) ($articleData['abstract_en']['conclusions_recommendations'] ?? '')],
+                ['path' => 'abstract_en.intro_methods', 'label' => 'Abstract EN · ' . $absLabels['en']['intro_methods'], 'lang' => 'en', 'text' => (string) ($articleData['abstract_en']['intro_methods'] ?? '')],
+                ['path' => 'abstract_en.results', 'label' => 'Abstract EN · ' . $absLabels['en']['results'], 'lang' => 'en', 'text' => (string) ($articleData['abstract_en']['results'] ?? '')],
+                ['path' => 'abstract_en.conclusions_recommendations', 'label' => 'Abstract EN · ' . $absLabels['en']['conclusions_recommendations'], 'lang' => 'en', 'text' => (string) ($articleData['abstract_en']['conclusions_recommendations'] ?? '')],
             ]);
         }
         $fixedFields[] = ['path' => 'keywords_en', 'label' => 'Keywords (EN)', 'lang' => 'en', 'text' => (string) ($articleData['keywords_en'] ?? '')];
@@ -301,14 +365,10 @@ class LanguageAuditor
         // 2. Body sections (auto-detect ID vs EN or honor explicit setting)
         $bodyLangPref = $options['body_lang'] ?? 'auto';
         $allBodySample = '';
-        $sectionNames = [
-            'badan_artikel' => 'BADAN ARTIKEL',
-            'pendahuluan' => 'PENDAHULUAN',
-            'metode' => 'METODE',
-            'hasil' => 'HASIL',
-            'pembahasan' => 'PEMBAHASAN',
-            'kesimpulan_saran' => 'KESIMPULAN DAN SARAN',
-        ];
+        $sectionNames = ['badan_artikel' => 'BADAN ARTIKEL'];
+        foreach ($bodySpecs as $sKey => $sSpec) {
+            $sectionNames[$sKey] = $sSpec['title'];
+        }
 
         $sections = $articleData['sections'] ?? [];
         foreach ($sectionNames as $secKey => $secTitle) {

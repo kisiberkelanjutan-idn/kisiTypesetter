@@ -6,12 +6,18 @@
 param(
     [string]$Message = '',
     [switch]$SkipBuild,
+    [switch]$SkipCpanel,
     [string]$Tag = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent $scriptDir
+
+$gitCmd = Get-Command git -ErrorAction SilentlyContinue
+if (-not $gitCmd) {
+    throw "Git CLI (git) tidak ditemukan di PATH. Install Git for Windows terlebih dahulu."
+}
 
 Push-Location $repoRoot
 try {
@@ -28,6 +34,7 @@ try {
 
     & git config core.hooksPath .githooks
     & git config core.autocrlf false
+    & git config http.sslBackend openssl
 
     $dirty = & git status --porcelain
     if ($LASTEXITCODE -ne 0) { throw "git status failed" }
@@ -49,6 +56,15 @@ try {
 
     & git push -u origin main
     if ($LASTEXITCODE -ne 0) { throw "git push origin main failed" }
+
+    if (-not $SkipCpanel) {
+        $remotes = @(& git remote)
+        if ($remotes -contains 'cpanel') {
+            & git push cpanel main
+            if ($LASTEXITCODE -ne 0) { throw "git push cpanel main failed" }
+            Write-Host "Direct cPanel Git push completed." -ForegroundColor Cyan
+        }
+    }
 
     if (-not [string]::IsNullOrWhiteSpace($Tag)) {
         & git tag -a $Tag -m "Release $Tag"

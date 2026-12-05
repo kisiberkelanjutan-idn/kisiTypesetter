@@ -755,6 +755,7 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
                             <label>Kategori Artikel</label>
                             <select id="f_article_type_preset" onchange="onArticleTypePresetChange()">
                                 <option value="ORIGINAL ARTICLE">ORIGINAL ARTICLE</option>
+                                <option value="COMMUNITY SERVICE ARTICLES">COMMUNITY SERVICE ARTICLES</option>
                                 <option value="REVIEW ARTICLE">REVIEW ARTICLE</option>
                                 <option value="DATA REPORT">DATA REPORT (Tanpa Abstrak Naratif)</option>
                                 <option value="LETTER">LETTER (Tanpa Abstrak Naratif)</option>
@@ -952,7 +953,7 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
                                 <textarea id="f_ab_id_hasil" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
                             </div>
                             <div class="field-group">
-                                <label>Kesimpulan dan Saran</label>
+                                <label id="lbl_ab_id_kes">Kesimpulan dan Saran</label>
                                 <textarea id="f_ab_id_kes" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
                             </div>
                         </div>
@@ -982,7 +983,7 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
                                 <textarea id="f_ab_en_res" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
                             </div>
                             <div class="field-group">
-                                <label>Conclusions and Recommendations</label>
+                                <label id="lbl_ab_en_conc">Conclusions and Recommendations</label>
                                 <textarea id="f_ab_en_conc" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea>
                             </div>
                         </div>
@@ -1002,9 +1003,12 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             <div id="tab-body" class="tab-pane">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;background:#f8fafc;border:1px solid #cbd5e1;padding:10px 14px;border-radius:8px;">
                     <div style="font-size:12.5px;color:#334155;">
-                        💡 <strong>Atur Urutan &amp; Level Manual:</strong> Seret ikon <strong>⋮⋮</strong> atau klik tombol <strong>▲ / ▼</strong> untuk menggeser blok naik-turun maupun lintas bab (<em>PENDAHULUAN ↔ METODE ↔ HASIL ↔ PEMBAHASAN ↔ KESIMPULAN</em>). Gunakan dropdown <strong>Level Blok</strong> untuk ubah <em>Paragraf ↔ Sub-Judul</em>.
+                        💡 <strong>Atur Urutan &amp; Level Manual:</strong> Seret ikon <strong>⋮⋮</strong> atau klik tombol <strong>▲ / ▼</strong> untuk menggeser blok naik-turun maupun lintas bab (<em id="bodySectionFlowHint">PENDAHULUAN ↔ METODE ↔ HASIL ↔ PEMBAHASAN ↔ KESIMPULAN</em>). Gunakan dropdown <strong>Level Blok</strong> untuk ubah <em>Paragraf ↔ Sub-Judul</em>.
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" id="btnMergePembahasanToHasil" class="btn btn-outline btn-sm" style="display:none;" onclick="mergePembahasanIntoHasilPembahasan()">
+                            📥 Gabungkan Pembahasan ke Hasil &amp; Pembahasan
+                        </button>
                         <button type="button" id="btnMergeImradToBody" class="btn btn-outline btn-sm" style="display:none;" onclick="mergeImradSectionsIntoDirectBody()">
                             📥 Gabungkan IMRaD ke Badan Artikel Langsung
                         </button>
@@ -1129,7 +1133,7 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
 const BASE_URL = <?php echo json_encode($baseUrl, JSON_UNESCAPED_UNICODE); ?>;
 let articleState = <?php echo json_encode($defaultArticle, JSON_UNESCAPED_UNICODE); ?>;
 
-const ARTICLE_TYPE_PRESETS = ['ORIGINAL ARTICLE', 'REVIEW ARTICLE', 'DATA REPORT', 'LETTER', 'CASE REPORT', 'SHORT COMMUNICATION'];
+const ARTICLE_TYPE_PRESETS = ['ORIGINAL ARTICLE', 'COMMUNITY SERVICE ARTICLES', 'REVIEW ARTICLE', 'DATA REPORT', 'LETTER', 'CASE REPORT', 'SHORT COMMUNICATION'];
 let showOptionalImradForNoAbs = false;
 let isPopulatingForm = false;
 let hasPendingHistorySave = false;
@@ -1277,6 +1281,11 @@ function isNoAbstractType(artType) {
     return /\b(DATA\s*REPORT|LETTER|LETTERS?\s+TO\s+(?:THE\s+)?EDITOR|LAPORAN\s*DATA|SURAT\s+(?:KE\s+)?REDAKSI)\b/.test(u);
 }
 
+function isCommunityServiceType(artType) {
+    const u = String(artType || '').toUpperCase().trim();
+    return /\b(?:COMMUNITY\s+SERVICE(?:\s+ARTICLES?)?|PENGABDIAN\s+(?:KEPADA\s+)?MASYARAKAT)\b/.test(u);
+}
+
 const SECTION_LABELS = {
     badan_artikel: 'BADAN ARTIKEL LANGSUNG (Tanpa Heading IMRaD — Standar Data Report / Letter)',
     pendahuluan: 'PENDAHULUAN',
@@ -1285,6 +1294,25 @@ const SECTION_LABELS = {
     pembahasan: 'PEMBAHASAN (Sub-Judul & Paragraf)',
     kesimpulan_saran: 'KESIMPULAN DAN SARAN'
 };
+
+function getSectionHeadingLabel(secKey) {
+    if (isCommunityServiceType(articleState && articleState.article_type)) {
+        if (secKey === 'hasil') return 'HASIL DAN PEMBAHASAN (Paragraf, Tabel & Dokumentasi)';
+        if (secKey === 'pembahasan') return 'PEMBAHASAN (Otomatis digabung ke Hasil dan Pembahasan saat ekspor)';
+        if (secKey === 'kesimpulan_saran') return 'IMPLIKASI PRAKTIS';
+    }
+    return SECTION_LABELS[secKey] || secKey.toUpperCase();
+}
+
+function getMoveOptionSectionLabel(secKey) {
+    if (secKey === 'badan_artikel') return 'BADAN LANGSUNG';
+    if (isCommunityServiceType(articleState && articleState.article_type)) {
+        if (secKey === 'hasil') return 'HASIL DAN PEMBAHASAN';
+        if (secKey === 'kesimpulan_saran') return 'IMPLIKASI PRAKTIS';
+    }
+    if (secKey === 'kesimpulan_saran') return 'KESIMPULAN DAN SARAN';
+    return secKey.replace('_', ' ').toUpperCase();
+}
 
 function showToast(msg, type = 'info') {
     const el = document.getElementById('statusToast');
@@ -1335,12 +1363,28 @@ function onArticleTypePresetChange() {
 
 function applyArticleTypeLayoutMode(userInitiated = false) {
     const noAbs = isNoAbstractType(articleState.article_type);
+    const isComm = !noAbs && isCommunityServiceType(articleState.article_type);
     const notice = document.getElementById('noAbstractNotice');
     const catLbl = document.getElementById('noAbstractCatLabel');
     const absGrid = document.getElementById('abstractInputsGrid');
     const absBadge = document.getElementById('absTabStatusBadge');
     const idCountEl = document.getElementById('idAbsWordCount');
     const enCountEl = document.getElementById('enAbsWordCount');
+    const lblIdKes = document.getElementById('lbl_ab_id_kes');
+    const lblEnConc = document.getElementById('lbl_ab_en_conc');
+    const flowHint = document.getElementById('bodySectionFlowHint');
+
+    if (lblIdKes) {
+        lblIdKes.textContent = isComm ? 'Kesimpulan dan Implikasi Praktis' : 'Kesimpulan dan Saran';
+    }
+    if (lblEnConc) {
+        lblEnConc.textContent = isComm ? 'Conclusions and Practical Implications' : 'Conclusions and Recommendations';
+    }
+    if (flowHint) {
+        flowHint.textContent = isComm
+            ? 'PENDAHULUAN ↔ METODE ↔ HASIL DAN PEMBAHASAN ↔ IMPLIKASI PRAKTIS'
+            : 'PENDAHULUAN ↔ METODE ↔ HASIL ↔ PEMBAHASAN ↔ KESIMPULAN';
+    }
 
     if (notice) notice.style.display = noAbs ? 'block' : 'none';
     if (catLbl) catLbl.textContent = String(articleState.article_type || 'DATA REPORT / LETTER').toUpperCase();
@@ -1371,6 +1415,20 @@ function applyArticleTypeLayoutMode(userInitiated = false) {
 function toggleOptionalImradSections() {
     showOptionalImradForNoAbs = !showOptionalImradForNoAbs;
     renderBodySectionsEditor();
+}
+
+function mergePembahasanIntoHasilPembahasan() {
+    if (!articleState.sections) articleState.sections = {};
+    if (!Array.isArray(articleState.sections.hasil)) articleState.sections.hasil = [];
+    const pemb = articleState.sections.pembahasan || [];
+    let moved = 0;
+    while (pemb.length > 0) {
+        articleState.sections.hasil.push(pemb.shift());
+        moved++;
+    }
+    renderBodySectionsEditor({ sec: 'hasil', idx: Math.max(0, articleState.sections.hasil.length - 1) });
+    markArticleHistoryDirty();
+    showToast(`📥 ${moved} blok dari PEMBAHASAN digabungkan ke HASIL DAN PEMBAHASAN.`, 'success');
 }
 
 function mergeImradSectionsIntoDirectBody() {
@@ -1943,11 +2001,15 @@ let dragBlockState = { srcSec: null, srcIdx: null };
 function getActiveSectionKeys() {
     if (!articleState.sections) articleState.sections = {};
     const noAbs = isNoAbstractType(articleState.article_type);
+    const isComm = !noAbs && isCommunityServiceType(articleState.article_type);
     return SECTION_KEYS.filter(secKey => {
         const blocks = Array.isArray(articleState.sections[secKey]) ? articleState.sections[secKey] : [];
         if (noAbs) {
             if (secKey === 'badan_artikel') return true;
             return showOptionalImradForNoAbs || blocks.length > 0;
+        }
+        if (isComm && secKey === 'pembahasan') {
+            return blocks.length > 0;
         }
         return secKey !== 'badan_artikel' || blocks.length > 0;
     });
@@ -1959,11 +2021,15 @@ function renderBodySectionsEditor(flashTarget = null) {
     if (!articleState.sections) articleState.sections = {};
 
     const noAbs = isNoAbstractType(articleState.article_type);
+    const isComm = !noAbs && isCommunityServiceType(articleState.article_type);
     const imradKeys = ['pendahuluan', 'metode', 'hasil', 'pembahasan', 'kesimpulan_saran'];
     const hasAnyImradBlocks = imradKeys.some(k => Array.isArray(articleState.sections[k]) && articleState.sections[k].length > 0);
+    const hasPembBlocks = Array.isArray(articleState.sections.pembahasan) && articleState.sections.pembahasan.length > 0;
     const btnMerge = document.getElementById('btnMergeImradToBody');
+    const btnMergePemb = document.getElementById('btnMergePembahasanToHasil');
     const btnToggleOpt = document.getElementById('btnToggleOptionalImrad');
     if (btnMerge) btnMerge.style.display = (noAbs && hasAnyImradBlocks) ? 'inline-flex' : 'none';
+    if (btnMergePemb) btnMergePemb.style.display = (isComm && hasPembBlocks) ? 'inline-flex' : 'none';
     if (btnToggleOpt) {
         btnToggleOpt.style.display = noAbs ? 'inline-flex' : 'none';
         btnToggleOpt.textContent = showOptionalImradForNoAbs ? '➖ Sembunyikan IMRaD Kosong' : '➕ Bagian IMRaD Opsional';
@@ -2003,7 +2069,7 @@ function renderBodySectionsEditor(flashTarget = null) {
 
         let headerHtml = `
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                <h3 style="margin:0;font-size:14px;color:var(--kisi-navy);">${SECTION_LABELS[secKey]} (${blocks.length} blok)</h3>
+                <h3 style="margin:0;font-size:14px;color:var(--kisi-navy);">${escapeHtml(getSectionHeadingLabel(secKey))} (${blocks.length} blok)</h3>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                     <button type="button" class="btn btn-outline btn-sm" onclick="addSectionBlock('${secKey}', 'subheading')">+ Sub-Judul (L2)</button>
                     <button type="button" class="btn btn-outline btn-sm" onclick="addSectionBlock('${secKey}', 'subheading_l3')">+ Sub-Sub (L3)</button>
@@ -2042,8 +2108,8 @@ function renderBodySectionsEditor(flashTarget = null) {
             const canMoveUp = !(secPos === 0 && bIdx === 0);
             const canMoveDown = !(secPos === activeSectionKeys.length - 1 && bIdx === blocks.length - 1);
 
-            const moveSecOptions = SECTION_KEYS.map(k => {
-                const lbl = (k === 'badan_artikel') ? 'BADAN LANGSUNG' : k.replace('_', ' ').toUpperCase();
+            const moveSecOptions = activeSectionKeys.map(k => {
+                const lbl = getMoveOptionSectionLabel(k);
                 return `<option value="${k}" ${k === secKey ? 'selected' : ''}>Bab: ${escapeHtml(lbl)}</option>`;
             }).join('');
 
@@ -2074,7 +2140,7 @@ function renderBodySectionsEditor(flashTarget = null) {
                             ${moveSecOptions}
                         </select>
                         <button type="button" class="btn btn-outline btn-xs" onclick="moveBlockVertical('${secKey}', ${bIdx}, -1)" ${!canMoveUp ? 'disabled' : ''} title="${bIdx === 0 && secPos > 0 ? 'Geser naik ke bab sebelumnya' : 'Geser ke atas'}">▲</button>
-                        <button type="button" class="btn btn-outline btn-xs" onclick="moveBlockVertical('${secKey}', ${bIdx}, 1)" ${!canMoveDown ? 'disabled' : ''} title="${bIdx === blocks.length - 1 && secPos < SECTION_KEYS.length - 1 ? 'Geser turun ke bab berikutnya' : 'Geser ke bawah'}">▼</button>
+                        <button type="button" class="btn btn-outline btn-xs" onclick="moveBlockVertical('${secKey}', ${bIdx}, 1)" ${!canMoveDown ? 'disabled' : ''} title="${bIdx === blocks.length - 1 && secPos < activeSectionKeys.length - 1 ? 'Geser turun ke bab berikutnya' : 'Geser ke bawah'}">▼</button>
                         <button type="button" class="btn btn-outline btn-xs" onclick="removeSectionBlock('${secKey}', ${bIdx})" title="Hapus blok">✕</button>
                     </div>
                 </div>
@@ -2240,7 +2306,7 @@ function moveBlockVertical(secKey, bIdx, delta) {
             if (!Array.isArray(articleState.sections[prevSec])) articleState.sections[prevSec] = [];
             articleState.sections[prevSec].push(moved);
             renderBodySectionsEditor({ sec: prevSec, idx: articleState.sections[prevSec].length - 1 });
-            showToast('Blok dipindahkan naik ke akhir bab ' + prevSec.replace('_', ' ').toUpperCase(), 'info');
+            showToast('Blok dipindahkan naik ke akhir bab ' + getMoveOptionSectionLabel(prevSec), 'info');
             changed = true;
         }
     } else if (delta > 0) {
@@ -2256,7 +2322,7 @@ function moveBlockVertical(secKey, bIdx, delta) {
             if (!Array.isArray(articleState.sections[nextSec])) articleState.sections[nextSec] = [];
             articleState.sections[nextSec].unshift(moved);
             renderBodySectionsEditor({ sec: nextSec, idx: 0 });
-            showToast('Blok dipindahkan turun ke awal bab ' + nextSec.replace('_', ' ').toUpperCase(), 'info');
+            showToast('Blok dipindahkan turun ke awal bab ' + getMoveOptionSectionLabel(nextSec), 'info');
             changed = true;
         }
     }
@@ -2269,7 +2335,7 @@ function moveBlockToSection(srcSec, bIdx, targetSec) {
     articleState.sections[targetSec].push(moved);
     renderBodySectionsEditor({ sec: targetSec, idx: articleState.sections[targetSec].length - 1 });
     markArticleHistoryDirty();
-    showToast('Blok dipindahkan ke bab ' + targetSec.replace('_', ' ').toUpperCase(), 'success');
+    showToast('Blok dipindahkan ke bab ' + getMoveOptionSectionLabel(targetSec), 'success');
 }
 
 function changeBlockLevel(secKey, bIdx, newType) {

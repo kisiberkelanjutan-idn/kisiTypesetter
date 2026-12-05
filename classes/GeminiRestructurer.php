@@ -37,6 +37,16 @@ class GeminiRestructurer
 
         $model = trim($model) !== '' ? trim($model) : 'gemini-2.5-flash';
         $isEnglishOnly = LanguageAuditor::isEnglishOnlyArticle($articleData);
+        $isCommunityService = LanguageAuditor::isCommunityServiceArticleType($articleType);
+        $absLabels = LanguageAuditor::getAbstractSectionLabels($articleType);
+        $idConcLabel = $absLabels['id']['kesimpulan_saran'];
+        $enConcLabel = $absLabels['en']['conclusions_recommendations'];
+        $idConcDesc = $isCommunityService
+            ? 'Kesimpulan kegiatan pengabdian kepada masyarakat dan implikasi praktisnya.'
+            : 'Kesimpulan penelitian dan saran/implikasi.';
+        $enConcDesc = $isCommunityService
+            ? 'Conclusions and practical implications of the community service program.'
+            : 'Conclusions and practical/research recommendations.';
 
         $hasIdInput = trim((string) ($articleData['abstract_id']['raw'] ?? $articleData['abstract_id']['pendahuluan_metode'] ?? '')) !== ''
             || trim((string) ($articleData['abstract_id']['hasil'] ?? '')) !== '';
@@ -64,8 +74,8 @@ Aturan ketat:
 1. Pecah abstrak Bahasa Inggris menjadi objek "abstract_en" berisi 3 bagian:
    - "intro_methods": Brief background, objective, study design/methods, population/sample, instruments, and statistical analysis.
    - "results": Key findings and statistical test outcomes (e.g., frequency, percentage, p-value).
-   - "conclusions_recommendations": Conclusions and practical/research recommendations.
-2. Jika payload menyertakan input "abstract_id_raw" / "abstract_id_current" (untuk file PDF), pecah juga menjadi objek "abstract_id" ("pendahuluan_metode", "hasil", "kesimpulan_saran") tanpa mengarang terjemahan baru jika kosong.
+   - "conclusions_recommendations" (judul subbagian "{$enConcLabel}"): {$enConcDesc}
+2. Jika payload menyertakan input "abstract_id_raw" / "abstract_id_current" (untuk file PDF), pecah juga menjadi objek "abstract_id" ("pendahuluan_metode", "hasil", "kesimpulan_saran" dengan judul subbagian terakhir "{$idConcLabel}") tanpa mengarang terjemahan baru jika kosong.
 3. Rapikan "title_en" serta "title_id" (jika "title_id" masih kosong, terjemahkan "title_en" secara akurat ke Bahasa Indonesia akademik untuk file DOCX/PDF), dan pastikan "keywords_en" (serta "keywords_id" jika ada) dipisahkan dengan titik koma (; ) tanpa titik di akhir.
 4. Terapkan aturan baku spasi tunggal: dilarang ada spasi ganda (>= 2 spasi berturut-turut) di dalam paragraf maupun abstrak.
 5. Format seluruh entri array "referensi" ke gaya Vancouver (ICMJE) secara konsisten (tanpa nomor awalan `1.`, misalnya: "NamaBelakang Inisial, ... Judul. NamaJurnal. Tahun;Vol(No):Hal. doi:...").
@@ -91,13 +101,13 @@ Tugas Anda adalah merapikan metadata, daftar pustaka Vancouver, & memecah abstra
 
 Aturan ketat:
 1. Pecah abstrak Bahasa Indonesia menjadi 3 bagian:
-   - "pendahuluan_metode": Latar belakang singkat, tujuan penelitian, desain/metode penelitian, populasi/sampel, instrumen, dan uji analisis data.
-   - "hasil": Temuan utama dan hasil uji statistik (misal frekuensi, persentase, p-value).
-   - "kesimpulan_saran": Kesimpulan penelitian dan saran/implikasi.
+   - "pendahuluan_metode": Latar belakang singkat, tujuan penelitian/kegiatan, desain/metode, populasi/sasaran, instrumen, dan evaluasi/analisis data.
+   - "hasil": Temuan utama dan hasil evaluasi/uji statistik (misal frekuensi, persentase, p-value).
+   - "kesimpulan_saran" (judul subbagian "{$idConcLabel}"): {$idConcDesc}
 2. Pecah abstrak Bahasa Inggris (atau terjemahkan secara akademis dari Bahasa Indonesia jika versi Bahasa Inggris kosong) menjadi 3 bagian:
    - "intro_methods"
    - "results"
-   - "conclusions_recommendations"
+   - "conclusions_recommendations" (judul subbagian "{$enConcLabel}")
 3. Jika "title_en" kosong, berikan terjemahan judul Bahasa Inggris ilmiah yang akurat dari "title_id". Jika "title_id" kosong, terjemahkan dari "title_en".
 4. Rapikan "keywords_id" dan "keywords_en" agar dipisahkan dengan titik koma (; ) tanpa titik di akhir. Jika "keywords_en" kosong, terjemahkan dari "keywords_id" dan urutkan secara alfabetis.
 5. Terapkan aturan baku spasi tunggal: dilarang ada spasi ganda (>= 2 spasi berturut-turut) di dalam paragraf maupun abstrak.

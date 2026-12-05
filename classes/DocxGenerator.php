@@ -409,6 +409,7 @@ class DocxGenerator
         $sdgsId = trim((string) ($data['sdgs_id'] ?? ''));
         $sdgsEn = trim((string) ($data['sdgs_en'] ?? ''));
 
+        $abLabels = LanguageAuditor::getAbstractSectionLabels($articleType);
         $abEnRow = $rows->item(8);
         $hasIdNarrativeOrKw = (
             trim($data['abstract_id']['pendahuluan_metode'] ?? '') !== ''
@@ -435,18 +436,18 @@ class DocxGenerator
                 $kesId = trim($data['abstract_id']['kesimpulan_saran'] ?? '');
                 $kwId = rtrim(trim($data['keywords_id'] ?? ''), '.');
 
-                $abIdCell->appendChild(self::createStyledPara($dom, 'Pendahuluan dan Metode', ['bold' => true, 'jc' => 'both']));
+                $abIdCell->appendChild(self::createStyledPara($dom, $abLabels['id']['pendahuluan_metode'], ['bold' => true, 'jc' => 'both']));
                 $abIdCell->appendChild(self::createStyledPara($dom, $pmId, ['jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                 $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
 
                 if ($hasilId !== '') {
-                    $abIdCell->appendChild(self::createStyledPara($dom, 'Hasil', ['bold' => true, 'jc' => 'both']));
+                    $abIdCell->appendChild(self::createStyledPara($dom, $abLabels['id']['hasil'], ['bold' => true, 'jc' => 'both']));
                     $abIdCell->appendChild(self::createStyledPara($dom, $hasilId, ['jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                     $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
 
                 if ($kesId !== '') {
-                    $abIdCell->appendChild(self::createStyledPara($dom, 'Kesimpulan dan Saran', ['bold' => true, 'jc' => 'both']));
+                    $abIdCell->appendChild(self::createStyledPara($dom, $abLabels['id']['kesimpulan_saran'], ['bold' => true, 'jc' => 'both']));
                     $abIdCell->appendChild(self::createStyledPara($dom, $kesId, ['jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                     $abIdCell->appendChild(self::createStyledPara($dom, '', ['jc' => 'both']));
                 }
@@ -505,18 +506,18 @@ class DocxGenerator
             $abEnCell->appendChild(self::createStyledPara($dom, 'ABSTRACT', ['bold' => true, 'italic' => true, 'jc' => 'both']));
             $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
 
-            $abEnCell->appendChild(self::createStyledPara($dom, 'Introduction and Methods', ['bold' => true, 'italic' => true, 'jc' => 'both']));
+            $abEnCell->appendChild(self::createStyledPara($dom, $abLabels['en']['intro_methods'], ['bold' => true, 'italic' => true, 'jc' => 'both']));
             $abEnCell->appendChild(self::createStyledPara($dom, $imEn, ['italic' => true, 'jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
             $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
 
             if ($resEn !== '') {
-                $abEnCell->appendChild(self::createStyledPara($dom, 'Results', ['bold' => true, 'italic' => true, 'jc' => 'both']));
+                $abEnCell->appendChild(self::createStyledPara($dom, $abLabels['en']['results'], ['bold' => true, 'italic' => true, 'jc' => 'both']));
                 $abEnCell->appendChild(self::createStyledPara($dom, $resEn, ['italic' => true, 'jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                 $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
             }
 
             if ($concEn !== '') {
-                $abEnCell->appendChild(self::createStyledPara($dom, 'Conclusions and Recommendations', ['bold' => true, 'italic' => true, 'jc' => 'both']));
+                $abEnCell->appendChild(self::createStyledPara($dom, $abLabels['en']['conclusions_recommendations'], ['bold' => true, 'italic' => true, 'jc' => 'both']));
                 $abEnCell->appendChild(self::createStyledPara($dom, $concEn, ['italic' => true, 'jc' => 'both', 'latinAuto' => true, 'englishAuto' => false]));
                 $abEnCell->appendChild(self::createStyledPara($dom, '', ['italic' => true, 'jc' => 'both']));
             }
@@ -721,23 +722,31 @@ class DocxGenerator
             $emitBlocks($badanBlocks);
         }
 
-        $noAbstract = LanguageAuditor::isNoAbstractArticleType((string) ($data['article_type'] ?? 'ORIGINAL ARTICLE'));
-        $sectionMap = [
-            'pendahuluan' => 'PENDAHULUAN',
-            'metode' => 'METODE',
-            'hasil' => 'HASIL',
-            'pembahasan' => 'PEMBAHASAN',
-            'kesimpulan_saran' => 'KESIMPULAN DAN SARAN',
-        ];
+        $articleTypeStr = (string) ($data['article_type'] ?? 'ORIGINAL ARTICLE');
+        $noAbstract = LanguageAuditor::isNoAbstractArticleType($articleTypeStr);
+        $isCommunityService = LanguageAuditor::isCommunityServiceArticleType($articleTypeStr);
+        $sectionsData = $data['sections'] ?? [];
+        if ($isCommunityService && !empty($sectionsData['pembahasan'])) {
+            $sectionsData['hasil'] = array_merge((array) ($sectionsData['hasil'] ?? []), (array) $sectionsData['pembahasan']);
+            $sectionsData['pembahasan'] = [];
+        }
+
+        $sectionMap = [];
+        foreach (LanguageAuditor::getBodySectionSpecs($articleTypeStr) as $sKey => $sSpec) {
+            if ($isCommunityService && $sKey === 'pembahasan') {
+                continue;
+            }
+            $sectionMap[$sKey] = $sSpec['title'];
+        }
         $onlyIntroPopulated = empty($badanBlocks)
-            && !empty($data['sections']['pendahuluan'])
-            && empty($data['sections']['metode'])
-            && empty($data['sections']['hasil'])
-            && empty($data['sections']['pembahasan'])
-            && empty($data['sections']['kesimpulan_saran']);
+            && !empty($sectionsData['pendahuluan'])
+            && empty($sectionsData['metode'])
+            && empty($sectionsData['hasil'])
+            && empty($sectionsData['pembahasan'])
+            && empty($sectionsData['kesimpulan_saran']);
 
         foreach ($sectionMap as $secKey => $secTitle) {
-            $blocks = $data['sections'][$secKey] ?? [];
+            $blocks = $sectionsData[$secKey] ?? [];
             if (empty($blocks)) {
                 continue;
             }

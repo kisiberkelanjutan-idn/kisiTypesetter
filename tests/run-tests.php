@@ -1824,6 +1824,167 @@ assertTrue(
     'KisiTypesetterHandler and Studio UI wire autoItalicize endpoint and live italic preview strip'
 );
 
+// 21. Verify COMMUNITY SERVICE ARTICLES structure (Abstract, Body Sections, DOCX round-trip, JATS XML/HTML, Studio UI)
+assertTrue(
+    LanguageAuditor::isCommunityServiceArticleType('COMMUNITY SERVICE ARTICLES') === true
+        && LanguageAuditor::isCommunityServiceArticleType('COMMUNITY SERVICE ARTICLE') === true
+        && LanguageAuditor::isCommunityServiceArticleType('ORIGINAL ARTICLE') === false
+        && LanguageAuditor::isNoAbstractArticleType('COMMUNITY SERVICE ARTICLES') === false,
+    'LanguageAuditor detects COMMUNITY SERVICE ARTICLE(S) and retains structured abstract'
+);
+
+$csAbsLabels = LanguageAuditor::getAbstractSectionLabels('COMMUNITY SERVICE ARTICLES');
+$csBodySpecs = LanguageAuditor::getBodySectionSpecs('COMMUNITY SERVICE ARTICLES');
+assertTrue(
+    ($csAbsLabels['id']['pendahuluan_metode'] ?? '') === 'Pendahuluan dan Metode'
+        && ($csAbsLabels['id']['hasil'] ?? '') === 'Hasil'
+        && ($csAbsLabels['id']['kesimpulan_saran'] ?? '') === 'Kesimpulan dan Implikasi Praktis'
+        && ($csAbsLabels['en']['intro_methods'] ?? '') === 'Introduction and Methods'
+        && ($csAbsLabels['en']['results'] ?? '') === 'Results'
+        && ($csAbsLabels['en']['conclusions_recommendations'] ?? '') === 'Conclusions and Practical Implications'
+        && ($csBodySpecs['pendahuluan']['title'] ?? '') === 'PENDAHULUAN'
+        && ($csBodySpecs['metode']['title'] ?? '') === 'METODE'
+        && ($csBodySpecs['hasil']['title'] ?? '') === 'HASIL DAN PEMBAHASAN'
+        && ($csBodySpecs['kesimpulan_saran']['title'] ?? '') === 'IMPLIKASI PRAKTIS',
+    'LanguageAuditor returns Community Service abstract and body section labels'
+);
+
+$csArticle = [
+    'submission_id' => 87,
+    'elocation_id' => 'e87',
+    'article_type' => 'COMMUNITY SERVICE ARTICLES',
+    'form_mode' => 'bilingual',
+    'volume' => '3',
+    'issue_number' => '3',
+    'copyright_year' => '2026',
+    'received_date' => 'August 13, 2026',
+    'accepted_date' => 'September 28, 2026',
+    'published_date' => 'September 30, 2026',
+    'footer_issue_line' => 'Volume 3 Nomor 3, Juli-September 2026',
+    'article_url' => 'https://kisiberkelanjutan.com/index.php/smk/article/view/87',
+    'doi' => '10.5281/zenodo.23355032',
+    'review_editor' => 'Aan Yulianingsih Anwar, S.ST., M.Kes',
+    'funding' => 'Poltekkes Kemenkes Kendari',
+    'competing_interests' => 'The authors have declared that no competing interests exist.',
+    'contributor_roles' => 'SAT (Conceptualization), KG (Methodology).',
+    'title_id' => 'Pemberdayaan Keluarga Nelayan dalam Penanganan Balita Stunting',
+    'title_en' => 'Empowering Fisher Families in the Management of Stunted Toddlers',
+    'authors' => [
+        ['name' => 'Sultan Akbar Toruntju', 'affiliation' => 'Poltekkes Kemenkes Kendari, Indonesia', 'email' => 'akbar@example.ac.id', 'is_corresponding' => true],
+    ],
+    'corresponding_name' => 'Sultan Akbar Toruntju',
+    'corresponding_email' => 'akbar@example.ac.id',
+    'citation' => 'Toruntju & Gani (2026). Empowering Fisher Families. Kisi Berkelanjutan: Sains Medis dan Kesehatan, 3(3), e87.',
+    'abstract_id' => [
+        'pendahuluan_metode' => 'Kegiatan pengabdian kepada masyarakat ini melibatkan 33 pasangan ibu dan balita.',
+        'hasil' => 'Proporsi pengetahuan ibu meningkat dari 30,3% menjadi 75,7%.',
+        'kesimpulan_saran' => 'Pemberdayaan dengan keterampilan praktis mampu mempercepat pemulihan gizi balita.',
+        'raw' => '',
+    ],
+    'keywords_id' => 'Keluarga nelayan; Oralit; Penanganan stunting',
+    'sdgs_id' => 'Artikel pengabdian ini berkontribusi pada SDGs Tujuan 2 dan Tujuan 3.',
+    'abstract_en' => [
+        'intro_methods' => 'This community service program involved 33 mother-child pairs.',
+        'results' => 'Maternal knowledge increased from 30.3% to 75.7%.',
+        'conclusions_recommendations' => 'Practical skill-building accelerates nutritional recovery of toddlers.',
+        'raw' => '',
+    ],
+    'keywords_en' => 'Community empowerment; Fishing families; Stunting management',
+    'sdgs_en' => 'This community service article contributes to SDG 2 and SDG 3.',
+    'sections' => [
+        'badan_artikel' => [],
+        'pendahuluan' => [
+            ['type' => 'paragraph', 'text' => 'Penanganan masalah gizi balita merupakan prioritas nasional (1).'],
+        ],
+        'metode' => [
+            ['type' => 'subheading', 'text' => 'Waktu, Lokasi, dan Sasaran Kegiatan'],
+            ['type' => 'paragraph', 'text' => 'Kegiatan dilaksanakan pada bulan Oktober 2025 di Desa Bajo Indah.'],
+        ],
+        'hasil' => [
+            ['type' => 'paragraph', 'text' => 'Sebanyak 21 balita mengalami stunting dan 17 balita mengalami wasting.'],
+        ],
+        'pembahasan' => [
+            ['type' => 'paragraph', 'text' => 'Pendekatan partisipatif memperkuat keterampilan praktis keluarga nelayan.'],
+        ],
+        'kesimpulan_saran' => [
+            ['type' => 'paragraph', 'text' => 'Diperlukan adopsi metode edukasi kombinasi oleh kader Posyandu secara berkesinambungan.'],
+        ],
+    ],
+    'referensi' => [
+        'Kementerian PPN/Bappenas. Pilar Pembangunan Sosial. Jakarta: Bappenas; 2023.',
+    ],
+];
+
+$tmpCsDocx = tempnam(sys_get_temp_dir(), 'kisi_cs_') . '.docx';
+assertTrue(DocxGenerator::generate($csArticle, $masterDocx, $tmpCsDocx), 'DocxGenerator builds COMMUNITY SERVICE ARTICLES DOCX');
+$csZip = new ZipArchive();
+$csDocXml = ($csZip->open($tmpCsDocx) === true) ? (string) $csZip->getFromName('word/document.xml') : '';
+if ($csZip->numFiles > 0) {
+    $csZip->close();
+}
+assertTrue(
+    strpos($csDocXml, 'COMMUNITY SERVICE ARTICLES') !== false
+        && strpos($csDocXml, 'Kesimpulan dan Implikasi Praktis') !== false
+        && strpos($csDocXml, 'Conclusions and Practical Implications') !== false
+        && strpos($csDocXml, 'PENDAHULUAN') !== false
+        && strpos($csDocXml, 'METODE') !== false
+        && strpos($csDocXml, 'HASIL DAN PEMBAHASAN') !== false
+        && strpos($csDocXml, 'IMPLIKASI PRAKTIS') !== false
+        && strpos($csDocXml, 'SUMBER PUSTAKA') !== false
+        && strpos($csDocXml, 'Pendekatan partisipatif memperkuat keterampilan praktis') !== false
+        && strpos($csDocXml, 'Kesimpulan dan Saran') === false
+        && strpos($csDocXml, 'Conclusions and Recommendations') === false
+        && strpos($csDocXml, 'KESIMPULAN DAN SARAN') === false,
+    'DocxGenerator renders Community Service abstract/body headings and merges non-empty pembahasan under HASIL DAN PEMBAHASAN'
+);
+
+$parsedCs = DocxParser::parse($tmpCsDocx);
+@unlink($tmpCsDocx);
+assertTrue(
+    ($parsedCs['article_type'] ?? '') === 'COMMUNITY SERVICE ARTICLES'
+        && strpos((string) ($parsedCs['abstract_id']['kesimpulan_saran'] ?? ''), 'pemulihan gizi balita') !== false
+        && strpos((string) ($parsedCs['abstract_en']['conclusions_recommendations'] ?? ''), 'nutritional recovery') !== false
+        && count($parsedCs['sections']['hasil'] ?? []) === 2
+        && empty($parsedCs['sections']['pembahasan'])
+        && count($parsedCs['sections']['kesimpulan_saran'] ?? []) === 1
+        && strpos((string) ($parsedCs['sections']['kesimpulan_saran'][0]['text'] ?? ''), 'kader Posyandu') !== false,
+    'DocxParser round-trips COMMUNITY SERVICE ARTICLES DOCX with Kesimpulan dan Implikasi Praktis, HASIL DAN PEMBAHASAN, and IMPLIKASI PRAKTIS'
+);
+
+$csJatsXml = JatsXmlGenerator::generate($csArticle);
+$csDom = new DOMDocument();
+assertTrue($csDom->loadXML($csJatsXml) !== false, 'JatsXmlGenerator outputs well-formed JATS XML for COMMUNITY SERVICE ARTICLES');
+assertTrue(
+    strpos($csJatsXml, '<subject>COMMUNITY SERVICE ARTICLES</subject>') !== false
+        && strpos($csJatsXml, '<title>Kesimpulan dan Implikasi Praktis</title>') !== false
+        && strpos($csJatsXml, '<title>Conclusions and Practical Implications</title>') !== false
+        && strpos($csJatsXml, '<title>HASIL DAN PEMBAHASAN</title>') !== false
+        && strpos($csJatsXml, '<title>IMPLIKASI PRAKTIS</title>') !== false
+        && strpos($csJatsXml, '<title>SUMBER PUSTAKA</title>') !== false
+        && strpos($csJatsXml, '<title>PEMBAHASAN</title>') === false
+        && strpos($csJatsXml, '<title>KESIMPULAN DAN SARAN</title>') === false,
+    'JatsXmlGenerator outputs Community Service abstract/body titles cleanly'
+);
+
+$csHtml = JatsHtmlRenderer::renderFullTextHtml($csJatsXml, ['form_language_mode' => 'bilingual']);
+assertTrue(
+    strpos($csHtml, 'Kesimpulan dan Implikasi Praktis') !== false
+        && strpos($csHtml, 'Conclusions and Practical Implications') !== false
+        && strpos($csHtml, 'HASIL DAN PEMBAHASAN') !== false
+        && strpos($csHtml, 'IMPLIKASI PRAKTIS') !== false,
+    'JatsHtmlRenderer renders Community Service headings on OJS article page'
+);
+
+assertTrue(
+    strpos($studioLatestSrc2, 'COMMUNITY SERVICE ARTICLES') !== false
+        && strpos($studioLatestSrc2, 'isCommunityServiceType(') !== false
+        && strpos($studioLatestSrc2, 'Kesimpulan dan Implikasi Praktis') !== false
+        && strpos($studioLatestSrc2, 'Conclusions and Practical Implications') !== false
+        && strpos($studioLatestSrc2, 'HASIL DAN PEMBAHASAN') !== false
+        && strpos($studioLatestSrc2, 'IMPLIKASI PRAKTIS') !== false,
+    'Studio UI wires COMMUNITY SERVICE ARTICLES preset and dynamic abstract/body labels'
+);
+
 if ($failures > 0) {
     fwrite(STDERR, "\nTotal test failures: {$failures}\n");
     exit(1);

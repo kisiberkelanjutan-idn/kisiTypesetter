@@ -266,6 +266,10 @@ class DocxParser
                             $noAbstractType = true;
                             continue;
                         }
+                        if (preg_match('/^COMMUNITY\s+SERVICE\s+ARTICLES?$/iu', $text)) {
+                            $result['article_type'] = mb_strtoupper(trim($text), 'UTF-8');
+                            continue;
+                        }
                         // Metadata-only front matter (titles, authors, SDGs, keywords) has ended: the remaining
                         // prose is the article body, including raw (non-table) LETTER / DATA REPORT manuscripts.
                         if (!self::parsePreIntroParagraph($text, $node, $xpath, $result, $keywordsLabelSeen, $pendingPreIntroKey)) {
@@ -367,6 +371,11 @@ class DocxParser
                     $lastTableRef = null;
                 }
             }
+        }
+
+        if (LanguageAuditor::isCommunityServiceArticleType((string) ($result['article_type'] ?? '')) && !empty($result['sections']['pembahasan'])) {
+            $result['sections']['hasil'] = array_merge($result['sections']['hasil'], $result['sections']['pembahasan']);
+            $result['sections']['pembahasan'] = [];
         }
 
         $result['raw_text_for_ai'] = implode("\n", $rawLines);
@@ -636,7 +645,7 @@ class DocxParser
                     $currentKey = 'hasil';
                     continue;
                 }
-                if (preg_match('/^Kesimpulan(\s+dan\s+Saran)?$/iu', $t)) {
+                if (preg_match('/^Kesimpulan(?:\s+dan\s+(?:Saran|Implikasi(?:\s+Praktis)?))?$/iu', $t)) {
                     $currentKey = 'kesimpulan_saran';
                     continue;
                 }
@@ -667,7 +676,7 @@ class DocxParser
                     $currentKey = 'results';
                     continue;
                 }
-                if (preg_match('/^Conclusions(\s+and\s+Recommendations?)?$/iu', $t)) {
+                if (preg_match('/^Conclusions?(?:\s+and\s+(?:Recommendations?|Practical\s+Implications?))?$/iu', $t)) {
                     $currentKey = 'conclusions_recommendations';
                     continue;
                 }
@@ -837,7 +846,7 @@ class DocxParser
         if (in_array($upper, ['HASIL DAN PEMBAHASAN', 'RESULTS AND DISCUSSION'], true)) {
             return 'hasil';
         }
-        if (in_array($upper, ['KESIMPULAN', 'KESIMPULAN DAN SARAN', 'SIMPULAN', 'SIMPULAN DAN SARAN', 'CONCLUSION', 'CONCLUSIONS', 'CONCLUSIONS AND RECOMMENDATIONS'], true)) {
+        if (in_array($upper, ['KESIMPULAN', 'KESIMPULAN DAN SARAN', 'KESIMPULAN DAN IMPLIKASI PRAKTIS', 'SIMPULAN', 'SIMPULAN DAN SARAN', 'IMPLIKASI PRAKTIS', 'IMPLIKASI', 'CONCLUSION', 'CONCLUSIONS', 'CONCLUSIONS AND RECOMMENDATIONS', 'CONCLUSIONS AND PRACTICAL IMPLICATIONS', 'PRACTICAL IMPLICATIONS'], true)) {
             return 'kesimpulan_saran';
         }
         if (in_array($upper, ['SUMBER PUSTAKA', 'DAFTAR PUSTAKA', 'REFERENSI', 'REFERENCES', 'BIBLIOGRAPHY'], true)) {

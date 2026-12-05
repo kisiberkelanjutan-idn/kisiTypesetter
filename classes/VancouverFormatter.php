@@ -338,14 +338,10 @@ class VancouverFormatter
         $outOfRange = [];
         $apaInTextCount = 0;
 
-        $sectionLabels = [
-            'badan_artikel' => 'BADAN ARTIKEL',
-            'pendahuluan' => 'PENDAHULUAN',
-            'metode' => 'METODE',
-            'hasil' => 'HASIL',
-            'pembahasan' => 'PEMBAHASAN',
-            'kesimpulan_saran' => 'KESIMPULAN DAN SARAN',
-        ];
+        $sectionLabels = ['badan_artikel' => 'BADAN ARTIKEL'];
+        foreach (LanguageAuditor::getBodySectionSpecs((string) ($articleData['article_type'] ?? 'ORIGINAL ARTICLE')) as $sKey => $sSpec) {
+            $sectionLabels[$sKey] = $sSpec['title'];
+        }
 
         foreach ($sectionLabels as $secKey => $secTitle) {
             foreach ((array) ($articleData['sections'][$secKey] ?? []) as $bIdx => $blk) {

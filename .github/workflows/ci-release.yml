@@ -108,3 +108,24 @@ jobs:
             **/desktop.ini
             **/*.tar.gz
             **/*.zip
+
+  deploy-cpanel-webhook:
+    name: Trigger cPanel Git Pull & Deploy (Optional when Webhook configured)
+    needs: test-and-package
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && vars.ENABLE_CPANEL_WEBHOOK == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger cPanel Git Version Control Deploy Webhook
+        env:
+          WEBHOOK_URL: ${{ secrets.CPANEL_DEPLOY_WEBHOOK }}
+          WEBHOOK_AUTH: ${{ secrets.CPANEL_WEBHOOK_AUTH }}
+        run: |
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "::error::CPANEL_DEPLOY_WEBHOOK secret is empty!"
+            exit 1
+          fi
+          if [ -n "$WEBHOOK_AUTH" ]; then
+            curl -fsSL -X POST -H "Authorization: $WEBHOOK_AUTH" "$WEBHOOK_URL"
+          else
+            curl -fsSL -X POST "$WEBHOOK_URL"
+          fi

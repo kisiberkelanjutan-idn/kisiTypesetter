@@ -132,16 +132,19 @@ Get-ChildItem -LiteralPath $tmpPluginDir -Recurse -Force -Filter 'desktop.ini' |
 $tarPath = Join-Path $repoRoot 'kisiTypesetter.tar.gz'
 if (Test-Path $tarPath) { Remove-Item -Force $tarPath }
 
+$tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
+if (-not (Test-Path $tarExe)) { $tarExe = 'tar' }
+
 Push-Location $tmpStageRoot
 try {
-    & tar -czf $tarPath kisiTypesetter
+    & $tarExe -czf $tarPath kisiTypesetter
     if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE" }
 } finally {
     Pop-Location
     if (Test-Path $tmpStageRoot) { Remove-Item -Recurse -Force $tmpStageRoot -ErrorAction SilentlyContinue }
 }
 
-$tarContents = & tar -tzf $tarPath
+$tarContents = & $tarExe -tzf $tarPath
 if ($tarContents -match 'desktop\.ini|\.git') {
     throw "Archive contains forbidden desktop.ini or .git entries!"
 }
