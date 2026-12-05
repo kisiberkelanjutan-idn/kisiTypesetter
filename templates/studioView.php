@@ -260,14 +260,14 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         }
         .studio-layout {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 268px;
+            grid-template-columns: 268px minmax(0, 1fr);
             gap: 16px;
             align-items: start;
         }
         .studio-main-panel {
             min-width: 0;
         }
-        .studio-right-nav {
+        .studio-left-nav {
             position: sticky;
             top: 68px;
         }
@@ -409,7 +409,7 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         }
         @media (max-width: 960px) {
             .studio-layout { grid-template-columns: 1fr; }
-            .studio-right-nav { position: static; order: -1; }
+            .studio-left-nav { position: static; }
         }
         label {
             display: flex;
@@ -968,8 +968,35 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         </div>
     </details>
 
-    <!-- Step 2: Center Content Area + Right Navigation Panel -->
+    <!-- Step 2: Left Navigation Panel + Center Content Area -->
     <div class="studio-layout">
+        <!-- Left Panel: Workbench Menu Navigation -->
+        <aside class="card card-compact studio-left-nav" aria-label="Menu Editor Naskah">
+            <div class="right-nav-title">📑 Menu Studio</div>
+            <div class="tabs" role="tablist">
+                <button type="button" class="tab-btn active" data-tab="tab-metadata" onclick="switchTab('tab-metadata', this)">
+                    <span>1. Metadata &amp; Kepengaruhan</span>
+                    <span>&rsaquo;</span>
+                </button>
+                <button type="button" class="tab-btn" data-tab="tab-abstracts-body" onclick="switchTab('tab-abstracts-body', this)">
+                    <span>2. Abstrak &amp; Subbagian Artikel</span>
+                    <span>&rsaquo;</span>
+                </button>
+                <button type="button" class="tab-btn" data-tab="tab-references" onclick="switchTab('tab-references', this)">
+                    <span>3. SUMBER PUSTAKA &amp; Media</span>
+                    <span>&rsaquo;</span>
+                </button>
+                <button type="button" class="tab-btn" data-tab="tab-preview-audit" onclick="switchTab('tab-preview-audit', this); loadFullTextDigestPreview();">
+                    <span>4. Pratinjau &amp; Produksi</span>
+                    <span>&rsaquo;</span>
+                </button>
+            </div>
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--kisi-border);display:flex;flex-direction:column;gap:6px;">
+                <button type="button" class="btn btn-outline btn-xs" style="justify-content:center;" onclick="saveArticleHistoryNow(true)">💾 Simpan Riwayat Edit</button>
+                <button type="button" class="btn btn-outline btn-xs" style="justify-content:center;" onclick="resetArticleToFreshOjsDocx()">🔄 Muat Ulang OJS &amp; DOCX</button>
+            </div>
+        </aside>
+
         <div class="card card-compact studio-main-panel">
 
             <!-- PRIMARY TAB 1: Metadata & Authorship -->
@@ -1359,33 +1386,6 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             </div>
 
         </div>
-
-        <!-- Right Panel: Workbench Menu Navigation -->
-        <aside class="card card-compact studio-right-nav" aria-label="Menu Editor Naskah">
-            <div class="right-nav-title">📑 Menu Studio</div>
-            <div class="tabs" role="tablist">
-                <button type="button" class="tab-btn active" data-tab="tab-metadata" onclick="switchTab('tab-metadata', this)">
-                    <span>1. Metadata &amp; Kepengaruhan</span>
-                    <span>&rsaquo;</span>
-                </button>
-                <button type="button" class="tab-btn" data-tab="tab-abstracts-body" onclick="switchTab('tab-abstracts-body', this)">
-                    <span>2. Abstrak &amp; Subbagian Artikel</span>
-                    <span>&rsaquo;</span>
-                </button>
-                <button type="button" class="tab-btn" data-tab="tab-references" onclick="switchTab('tab-references', this)">
-                    <span>3. SUMBER PUSTAKA &amp; Media</span>
-                    <span>&rsaquo;</span>
-                </button>
-                <button type="button" class="tab-btn" data-tab="tab-preview-audit" onclick="switchTab('tab-preview-audit', this); loadFullTextDigestPreview();">
-                    <span>4. Pratinjau &amp; Produksi</span>
-                    <span>&rsaquo;</span>
-                </button>
-            </div>
-            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--kisi-border);display:flex;flex-direction:column;gap:6px;">
-                <button type="button" class="btn btn-outline btn-xs" style="justify-content:center;" onclick="saveArticleHistoryNow(true)">💾 Simpan Riwayat Edit</button>
-                <button type="button" class="btn btn-outline btn-xs" style="justify-content:center;" onclick="resetArticleToFreshOjsDocx()">🔄 Muat Ulang OJS &amp; DOCX</button>
-            </div>
-        </aside>
     </div>
 </div>
 
