@@ -259,7 +259,77 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             gap: 8px;
         }
         .studio-layout {
-            display: block;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 268px;
+            gap: 16px;
+            align-items: start;
+        }
+        .studio-main-panel {
+            min-width: 0;
+        }
+        .studio-right-nav {
+            position: sticky;
+            top: 68px;
+        }
+        details.source-dropdown > summary {
+            list-style: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            user-select: none;
+        }
+        details.source-dropdown > summary::-webkit-details-marker { display: none; }
+        .source-dropdown-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .source-dropdown-title h2 {
+            margin: 0;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--kisi-navy);
+        }
+        .source-dropdown-pill {
+            font-size: 11.5px;
+            font-weight: 600;
+            padding: 2px 9px;
+            border-radius: 999px;
+            background: var(--kisi-bg-subtle);
+            border: 1px solid var(--kisi-border);
+            color: #334155;
+            max-width: 480px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .source-dropdown-chevron {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--kisi-teal);
+            background: var(--kisi-teal-soft);
+            border: 1px solid #99f6e4;
+            padding: 3px 10px;
+            border-radius: 999px;
+        }
+        details.source-dropdown[open] .source-dropdown-chevron-icon {
+            transform: rotate(180deg);
+        }
+        .source-dropdown-chevron-icon {
+            display: inline-block;
+            transition: transform 0.15s ease;
+        }
+        .source-dropdown-body {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--kisi-border);
         }
         .meta-two-col {
             display: grid;
@@ -336,6 +406,10 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         .sub-pane.active { display: block; }
         @media (max-width: 1080px) {
             .grid-selector, .meta-two-col { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 960px) {
+            .studio-layout { grid-template-columns: 1fr; }
+            .studio-right-nav { position: static; order: -1; }
         }
         label {
             display: flex;
@@ -437,32 +511,52 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         .btn-xs { padding: 2px 7px; font-size: 11px; line-height: 1.3; border-radius: 5px; }
         .tabs {
             display: flex;
+            flex-direction: column;
             gap: 6px;
-            background: var(--kisi-bg-subtle);
-            padding: 5px;
-            border-radius: 10px;
-            border: 1px solid var(--kisi-border);
-            margin-bottom: 16px;
-            flex-wrap: wrap;
+            background: transparent;
+            padding: 0;
+            border: none;
+            margin-bottom: 0;
         }
         .tab-btn {
-            flex: 1 1 auto;
-            padding: 8px 14px;
-            background: transparent;
-            border: none;
+            width: 100%;
+            padding: 10px 12px;
+            background: var(--kisi-bg);
+            border: 1px solid var(--kisi-border);
+            border-left: 3px solid transparent;
             border-radius: 8px;
             font-size: 12.5px;
             font-weight: 700;
-            color: var(--kisi-muted);
+            color: #475569;
             cursor: pointer;
-            text-align: center;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
             transition: all 0.15s ease;
         }
-        .tab-btn:hover { color: var(--kisi-navy); background: rgba(255, 255, 255, 0.65); }
+        .tab-btn:hover {
+            color: var(--kisi-navy);
+            background: #f1f5f9;
+            border-color: var(--kisi-border-strong);
+        }
         .tab-btn.active {
-            background: #ffffff;
+            background: var(--kisi-teal-soft);
             color: var(--kisi-teal);
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+            border-color: #99f6e4;
+            border-left-color: var(--kisi-teal);
+            box-shadow: 0 1px 3px rgba(15, 118, 110, 0.08);
+        }
+        .right-nav-title {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--kisi-muted);
+            margin-bottom: 10px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid var(--kisi-border);
         }
         .tab-pane { display: none; }
         .tab-pane.active { display: block; }
@@ -780,94 +874,103 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
         </div>
     </div>
 
-    <!-- Step 1: Compact Control Strip (Select Issue / Article & Load DOCX) -->
-    <div class="card card-compact">
-        <div class="card-header" style="margin-bottom:8px;padding-bottom:6px;">
-            <h2>1️⃣ Pilih Artikel OJS &amp; Sumber Naskah (.docx)</h2>
-            <span id="statusToast" class="status-toast"></span>
-        </div>
-        <form method="get" action="<?php echo htmlspecialchars($baseUrl . '/studio', ENT_QUOTES, 'UTF-8'); ?>" class="grid-selector">
-            <div>
-                <label>Filter Edisi</label>
-                <select name="issueId" onchange="this.form.submit()">
-                    <option value="0">— Semua Edisi (Berjalan &amp; Arsip) —</option>
-                    <?php foreach ($issuesList as $iss): ?>
-                        <option value="<?php echo (int) $iss['id']; ?>" <?php echo ($selectedIssueId === (int) $iss['id']) ? 'selected' : ''; ?>>
-                            <?php echo htmlspecialchars($iss['label'], ENT_QUOTES, 'UTF-8'); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
+    <!-- Step 1: Collapsible Dropdown for Issue / Article & .docx Source -->
+    <?php
+    $ddSubId = (int) ($defaultArticle['submission_id'] ?? 0);
+    $ddDocxCount = !empty($attachedDocxFiles) ? count($attachedDocxFiles) : 0;
+    $ddTitle = trim((string) ($defaultArticle['title_id'] ?: ($defaultArticle['title_en'] ?? '')));
+    ?>
+    <details class="card card-compact source-dropdown" id="sourceSelectorDropdown"<?php echo ($selectedSubmissionId <= 0) ? ' open' : ''; ?>>
+        <summary>
+            <div class="source-dropdown-title">
+                <h2>1️⃣ Pilih Artikel OJS &amp; Sumber Naskah (.docx)</h2>
+                <span class="source-dropdown-pill">
+                    <?php
+                    if ($selectedSubmissionId > 0) {
+                        echo htmlspecialchars('#' . $selectedSubmissionId . ($ddTitle !== '' ? ' · ' . mb_strimwidth($ddTitle, 0, 55, '...') : '') . ' · ' . $ddDocxCount . ' file .docx', ENT_QUOTES, 'UTF-8');
+                    } else {
+                        echo 'Belum ada artikel dipilih — klik untuk memilih';
+                    }
+                    ?>
+                </span>
             </div>
-            <div>
-                <label>Artikel OJS <span class="hint">(Auto-tarik Judul, Penulis, DOI &amp; Review Editor)</span></label>
-                <select name="submissionId" onchange="this.form.submit()">
-                    <option value="0">— Pilih Artikel untuk Diformat —</option>
-                    <?php foreach ($submissionsList as $sub): ?>
-                        <option value="<?php echo (int) $sub['id']; ?>" <?php echo ($selectedSubmissionId === (int) $sub['id']) ? 'selected' : ''; ?>>
-                            [#<?php echo (int) $sub['id']; ?> / <?php echo htmlspecialchars($sub['pages'], ENT_QUOTES, 'UTF-8'); ?>] <?php echo htmlspecialchars(mb_strimwidth($sub['title'], 0, 95, '...'), ENT_QUOTES, 'UTF-8'); ?> (<?php echo htmlspecialchars($sub['authors'], ENT_QUOTES, 'UTF-8'); ?>)
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div>
-                <button type="submit" class="btn btn-navy btn-sm">🔄 Muat</button>
-            </div>
-        </form>
-
-        <div class="source-strip">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span style="font-size:12px;font-weight:700;color:var(--kisi-navy);">📄 Sumber Naskah:</span>
-                <?php if (!empty($attachedDocxFiles)): ?>
-                    <select id="ojsDocxFileSelect" style="width:auto;max-width:340px;">
-                        <?php foreach ($attachedDocxFiles as $df): ?>
-                            <option value="<?php echo (int) $df['id']; ?>">
-                                [#<?php echo (int) $df['id']; ?>] <?php echo htmlspecialchars($df['name'], ENT_QUOTES, 'UTF-8'); ?>
+                <span id="statusToast" class="status-toast"></span>
+                <span class="source-dropdown-chevron">
+                    <span>Pilih / Ganti Sumber</span>
+                    <span class="source-dropdown-chevron-icon">▾</span>
+                </span>
+            </div>
+        </summary>
+
+        <div class="source-dropdown-body">
+            <form method="get" action="<?php echo htmlspecialchars($baseUrl . '/studio', ENT_QUOTES, 'UTF-8'); ?>" class="grid-selector">
+                <div>
+                    <label>Filter Edisi</label>
+                    <select name="issueId" onchange="this.form.submit()">
+                        <option value="0">— Semua Edisi (Berjalan &amp; Arsip) —</option>
+                        <?php foreach ($issuesList as $iss): ?>
+                            <option value="<?php echo (int) $iss['id']; ?>" <?php echo ($selectedIssueId === (int) $iss['id']) ? 'selected' : ''; ?>>
+                                <?php echo htmlspecialchars($iss['label'], ENT_QUOTES, 'UTF-8'); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
-                    <button type="button" class="btn btn-outline btn-sm" onclick="parseOjsDocxFile()">📂 Ekstrak OJS</button>
-                <?php else: ?>
-                    <span style="font-size:11.5px;color:var(--kisi-muted);">Belum ada .docx di tahapan OJS, unggah lokal:</span>
-                <?php endif; ?>
+                </div>
+                <div>
+                    <label>Artikel OJS <span class="hint">(Auto-tarik Judul, Penulis, DOI &amp; Review Editor)</span></label>
+                    <select name="submissionId" onchange="this.form.submit()">
+                        <option value="0">— Pilih Artikel untuk Diformat —</option>
+                        <?php foreach ($submissionsList as $sub): ?>
+                            <option value="<?php echo (int) $sub['id']; ?>" <?php echo ($selectedSubmissionId === (int) $sub['id']) ? 'selected' : ''; ?>>
+                                [#<?php echo (int) $sub['id']; ?> / <?php echo htmlspecialchars($sub['pages'], ENT_QUOTES, 'UTF-8'); ?>] <?php echo htmlspecialchars(mb_strimwidth($sub['title'], 0, 95, '...'), ENT_QUOTES, 'UTF-8'); ?> (<?php echo htmlspecialchars($sub['authors'], ENT_QUOTES, 'UTF-8'); ?>)
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div>
+                    <button type="submit" class="btn btn-navy btn-sm">🔄 Muat</button>
+                </div>
+            </form>
 
-                <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">
-                    📤 Upload .docx
-                    <input type="file" id="uploadDocxInput" accept=".docx" style="display:none;" onchange="uploadAndParseLocalDocx(this)">
-                </label>
+            <div class="source-strip">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span style="font-size:12px;font-weight:700;color:var(--kisi-navy);">📄 Sumber Naskah:</span>
+                    <?php if (!empty($attachedDocxFiles)): ?>
+                        <select id="ojsDocxFileSelect" style="width:auto;max-width:340px;">
+                            <?php foreach ($attachedDocxFiles as $df): ?>
+                                <option value="<?php echo (int) $df['id']; ?>">
+                                    [#<?php echo (int) $df['id']; ?>] <?php echo htmlspecialchars($df['name'], ENT_QUOTES, 'UTF-8'); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="parseOjsDocxFile()">📂 Ekstrak OJS</button>
+                    <?php else: ?>
+                        <span style="font-size:11.5px;color:var(--kisi-muted);">Belum ada .docx di tahapan OJS, unggah lokal:</span>
+                    <?php endif; ?>
+
+                    <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">
+                        📤 Upload .docx
+                        <input type="file" id="uploadDocxInput" accept=".docx" style="display:none;" onchange="uploadAndParseLocalDocx(this)">
+                    </label>
+                </div>
+
+                <div style="font-size:11.5px;color:var(--kisi-muted);">
+                    ✨ Aksi cepat tersedia di bilah aksi bawah layar.
+                </div>
             </div>
-
-            <div style="font-size:11.5px;color:var(--kisi-muted);">
-                ✨ Aksi cepat (Audit Bahasa, Auto-Italic, AI Struktur, DOCX &amp; JATS XML) tersedia di bilah aksi bawah layar.
+            <div id="historyStatusBar" style="margin-top:8px;padding:7px 10px;border-radius:7px;background:#f8fafc;border:1px solid var(--kisi-border);display:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;">
+                <span id="historyStatusText" style="color:var(--kisi-navy);font-weight:600;"></span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-xs" onclick="saveArticleHistoryNow(true)">💾 Simpan Riwayat</button>
+                    <button type="button" class="btn btn-outline btn-xs" onclick="resetArticleToFreshOjsDocx()" title="Hapus riwayat edit tersimpan lalu muat ulang dari metadata OJS &amp; file .docx">🔄 Muat Ulang OJS &amp; DOCX</button>
+                </div>
             </div>
         </div>
-        <div id="historyStatusBar" style="margin-top:8px;padding:7px 10px;border-radius:7px;background:#f8fafc;border:1px solid var(--kisi-border);display:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;">
-            <span id="historyStatusText" style="color:var(--kisi-navy);font-weight:600;"></span>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-outline btn-xs" onclick="saveArticleHistoryNow(true)">💾 Simpan Riwayat</button>
-                <button type="button" class="btn btn-outline btn-xs" onclick="resetArticleToFreshOjsDocx()" title="Hapus riwayat edit tersimpan lalu muat ulang dari metadata OJS &amp; file .docx">🔄 Muat Ulang OJS &amp; DOCX</button>
-            </div>
-        </div>
-    </div>
+    </details>
 
-    <!-- Step 2: 4-Tab Interactive Workbench -->
+    <!-- Step 2: Center Content Area + Right Navigation Panel -->
     <div class="studio-layout">
-        <div class="card card-compact">
-
-            <!-- 4 Primary Workbench Tabs -->
-            <div class="tabs" role="tablist">
-                <button type="button" class="tab-btn active" data-tab="tab-metadata" onclick="switchTab('tab-metadata', this)">
-                    1. Metadata &amp; Kepengaruhan
-                </button>
-                <button type="button" class="tab-btn" data-tab="tab-abstracts-body" onclick="switchTab('tab-abstracts-body', this)">
-                    2. Abstrak &amp; Subbagian Artikel
-                </button>
-                <button type="button" class="tab-btn" data-tab="tab-references" onclick="switchTab('tab-references', this)">
-                    3. SUMBER PUSTAKA &amp; Media
-                </button>
-                <button type="button" class="tab-btn" data-tab="tab-preview-audit" onclick="switchTab('tab-preview-audit', this); loadFullTextDigestPreview();">
-                    4. Pratinjau &amp; Produksi
-                </button>
-            </div>
+        <div class="card card-compact studio-main-panel">
 
             <!-- PRIMARY TAB 1: Metadata & Authorship -->
             <div id="tab-metadata" class="tab-pane active">
@@ -1256,6 +1359,33 @@ $studioFaviconUrl = !empty($journalFaviconUrl) ? (string) $journalFaviconUrl : (
             </div>
 
         </div>
+
+        <!-- Right Panel: Workbench Menu Navigation -->
+        <aside class="card card-compact studio-right-nav" aria-label="Menu Editor Naskah">
+            <div class="right-nav-title">📑 Menu Studio</div>
+            <div class="tabs" role="tablist">
+                <button type="button" class="tab-btn active" data-tab="tab-metadata" onclick="switchTab('tab-metadata', this)">
+                    <span>1. Metadata &amp; Kepengaruhan</span>
+                    <span>&rsaquo;</span>
+                </button>
+                <button type="button" class="tab-btn" data-tab="tab-abstracts-body" onclick="switchTab('tab-abstracts-body', this)">
+                    <span>2. Abstrak &amp; Subbagian Artikel</span>
+                    <span>&rsaquo;</span>
+                </button>
+                <button type="button" class="tab-btn" data-tab="tab-references" onclick="switchTab('tab-references', this)">
+                    <span>3. SUMBER PUSTAKA &amp; Media</span>
+                    <span>&rsaquo;</span>
+                </button>
+                <button type="button" class="tab-btn" data-tab="tab-preview-audit" onclick="switchTab('tab-preview-audit', this); loadFullTextDigestPreview();">
+                    <span>4. Pratinjau &amp; Produksi</span>
+                    <span>&rsaquo;</span>
+                </button>
+            </div>
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--kisi-border);display:flex;flex-direction:column;gap:6px;">
+                <button type="button" class="btn btn-outline btn-xs" style="justify-content:center;" onclick="saveArticleHistoryNow(true)">💾 Simpan Riwayat Edit</button>
+                <button type="button" class="btn btn-outline btn-xs" style="justify-content:center;" onclick="resetArticleToFreshOjsDocx()">🔄 Muat Ulang OJS &amp; DOCX</button>
+            </div>
+        </aside>
     </div>
 </div>
 
