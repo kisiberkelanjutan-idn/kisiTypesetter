@@ -1167,11 +1167,11 @@ assertTrue(
         && strpos($handlerSource, 'function resetSavedState(') !== false
         && strpos($studioUpdatedSource, '/saveState') !== false
         && strpos($studioUpdatedSource, '/resetSavedState') !== false
-        && strpos($studioUpdatedSource, 'ABSTRAK') !== false
-        && strpos($studioUpdatedSource, 'ISI ARTIKEL') !== false
-        && strpos($studioUpdatedSource, 'SUMBER PUSTAKA') !== false
-        && strpos($studioUpdatedSource, 'PRATINJAU') !== false
-        && strpos($studioUpdatedSource, 'AUDIT BAHASA (experimental)') !== false,
+        && strpos($studioUpdatedSource, '1. Metadata &amp; Kepengaruhan') !== false
+        && strpos($studioUpdatedSource, '2. Abstrak &amp; Subbagian Artikel') !== false
+        && strpos($studioUpdatedSource, '3. SUMBER PUSTAKA &amp; Media') !== false
+        && strpos($studioUpdatedSource, '4. Pratinjau &amp; Produksi') !== false
+        && strpos($studioUpdatedSource, 'Audit Bahasa') !== false,
     'Handler, Studio UI, and JatsHtmlRenderer wire state persistence endpoints, lowercase journal conjunction "dan", and updated tab menu titles'
 );
 
@@ -2088,10 +2088,11 @@ assertTrue(
 // 23. Verify inline Bold + Italic typography across LatinAutoItalicizer, DocxGenerator, DocxParser round-trip, JatsXmlGenerator, and JatsHtmlRenderer
 $styleSegs = LatinAutoItalicizer::splitInlineStyleSegments('<b>Informan 1:</b> <i>"Saya merasa terbantu, <b>terutama</b> saat menyusui."</i>');
 assertTrue(
-    count($styleSegs) === 4
+    count($styleSegs) === 5
         && ($styleSegs[0]['bold'] === true && $styleSegs[0]['italic'] === false && $styleSegs[0]['text'] === 'Informan 1:')
         && ($styleSegs[2]['bold'] === false && $styleSegs[2]['italic'] === true)
-        && ($styleSegs[3]['bold'] === true && $styleSegs[3]['italic'] === true && $styleSegs[3]['text'] === 'terutama'),
+        && ($styleSegs[3]['bold'] === true && $styleSegs[3]['italic'] === true && $styleSegs[3]['text'] === 'terutama')
+        && ($styleSegs[4]['bold'] === false && $styleSegs[4]['italic'] === true && $styleSegs[4]['text'] === ' saat menyusui."'),
     'LatinAutoItalicizer::splitInlineStyleSegments parses bold, italic, and nested bold+italic runs cleanly'
 );
 
@@ -2128,7 +2129,7 @@ assertTrue(
     strpos($richJatsXml, '<bold>Informan 1:</bold>') !== false
         && strpos($richJatsXml, '<italic>"Awalnya saya ragu memberikan kolostrum kepada bayi."</italic>') !== false
         && strpos($richHtml, '<strong>Informan 1:</strong>') !== false
-        && strpos($richHtml, '<em>"Awalnya saya ragu memberikan kolostrum kepada bayi."</em>') !== false,
+        && strpos($richHtml, '<em>&quot;Awalnya saya ragu memberikan kolostrum kepada bayi.&quot;</em>') !== false,
     'JatsXmlGenerator and JatsHtmlRenderer emit and render inline bold + italic tags faithfully'
 );
 
