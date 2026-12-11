@@ -257,7 +257,7 @@ $studioBootPayload = [
                                 <div class="field-group"><label id="lbl_ab_id_kes">Kesimpulan dan Saran</label><textarea id="f_ab_id_kes" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea></div>
                             </div>
                             <div class="field-group"><label>Kata Kunci <span class="hint">(Pisah ;)</span></label><input type="text" id="f_keywords_id" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></div>
-                            <div class="field-group" id="vol3SdgsIdGroup" style="display:none;margin-bottom:0;"><label>Kontribusi TPB/SDGs (ID)</label><textarea id="f_sdgs_id" rows="2" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea></div>
+                            <div class="field-group" id="vol3SdgsIdGroup" style="display:none;margin-bottom:0;"><label>Kontribusi TPB/SDGs <span class="hint">(Vol 2+ / Letter)</span></label><textarea id="f_sdgs_id" rows="2" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea></div>
                         </div>
                         <div id="abstractEnCard" class="card lang-panel-en">
                             <div class="card-title-row"><h3 id="abstractEnHeading"><?php echo $initialEnOnly ? '🇬🇧 ABSTRACT (English — PDF &amp; JATS XML)' : '🇬🇧 ABSTRACT (English — Italic)'; ?></h3><span id="enAbsWordCount" class="word-badge">0 words</span></div>
@@ -267,7 +267,7 @@ $studioBootPayload = [
                                 <div class="field-group"><label id="lbl_ab_en_conc">Conclusions and Recommendations</label><textarea id="f_ab_en_conc" rows="3" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea></div>
                             </div>
                             <div class="field-group"><label>Keywords <span class="hint">(Separate with ;)</span></label><input type="text" id="f_keywords_en" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></div>
-                            <div class="field-group" id="vol3SdgsEnGroup" style="display:none;margin-bottom:0;"><label>Contribution to SDGs (EN)</label><textarea id="f_sdgs_en" rows="2" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea></div>
+                            <div class="field-group" id="vol3SdgsEnGroup" style="display:none;margin-bottom:0;"><label>Contribution to SDGs <span class="hint">(Vol 2+ / Letter — Italic)</span></label><textarea id="f_sdgs_en" rows="2" oninput="syncStateFromInputs()" onblur="autoNormalizeInputElement(this)"></textarea></div>
                         </div>
                     </div>
                 </section>
