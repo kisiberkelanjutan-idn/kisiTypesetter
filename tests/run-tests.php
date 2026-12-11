@@ -2173,6 +2173,149 @@ assertTrue(
     "Modular 3-panel Studio architecture passes structural checks (studioView.php={$studioViewLineCount} lines < 450)"
 );
 
+// 25. Verify End-to-End Superscript (<sup>) & Subscript (<sub>), Find & Replace Bar, and 30-Snapshot Undo/Redo
+$supSegs = LatinAutoItalicizer::splitInlineStyleSegments('BMI (kg/m<sup>2</sup>), CO<sub>2</sub>, H<sub>2</sub>O, 10<sup>6</sup>');
+$hasSupSeg = false;
+$hasSubSeg = false;
+foreach ($supSegs as $sItem) {
+    if (!empty($sItem['sup']) && empty($sItem['sub']) && ($sItem['text'] === '2' || $sItem['text'] === '6')) {
+        $hasSupSeg = true;
+    }
+    if (!empty($sItem['sub']) && empty($sItem['sup']) && $sItem['text'] === '2') {
+        $hasSubSeg = true;
+    }
+}
+assertTrue($hasSupSeg && $hasSubSeg, 'LatinAutoItalicizer::splitInlineStyleSegments parses <sup> and <sub> tokens cleanly');
+
+$supFormattedText = LatinAutoItalicizer::formatText(
+    'Pemeriksaan H<sub>2</sub>O, kg/m<sup>2</sup>, CO<sub>2</sub>, dan VO<sub>2max</sub> pada <i>Escherichia coli</i> 10<sup>6</sup> CFU/mL.',
+    'id'
+);
+assertTrue(
+    strpos($supFormattedText, 'H<sub>2</sub>O') !== false
+        && strpos($supFormattedText, 'kg/m<sup>2</sup>') !== false
+        && strpos($supFormattedText, 'CO<sub>2</sub>') !== false
+        && strpos($supFormattedText, 'VO<sub>2max</sub>') !== false
+        && strpos($supFormattedText, '<i>Escherichia coli</i>') !== false
+        && strpos($supFormattedText, '10<sup>6</sup>') !== false,
+    'LatinAutoItalicizer::formatText preserves <sup> and <sub> notations alongside taxonomic italics'
+);
+
+$statSupRuns = HealthTableFormatter::splitStatisticalInlineRuns('BMI (kg/m<sup>2</sup>), CO<sub>2</sub>, p < 0,05');
+assertTrue(
+    count(array_filter($statSupRuns, static fn ($r) => !empty($r['sup']) && $r['text'] === '2')) >= 1
+        && count(array_filter($statSupRuns, static fn ($r) => !empty($r['sub']) && $r['text'] === '2')) >= 1
+        && count(array_filter($statSupRuns, static fn ($r) => !empty($r['italic']) && $r['text'] === 'p')) >= 1,
+    'HealthTableFormatter::splitStatisticalInlineRuns preserves explicit <sup> and <sub> while formatting statistical markers'
+);
+
+$supSubArticle = $qualRichArticle;
+$supSubArticle['sections']['hasil'] = [
+    [
+        'type' => 'paragraph',
+        'text' => 'Kadar CO<sub>2</sub>, H<sub>2</sub>O, BMI kg/m<sup>2</sup>, VO<sub>2max</sub>, dan jumlah koloni 10<sup>6</sup> CFU/mL diukur dengan cermat.',
+    ],
+    [
+        'type' => 'table',
+        'caption' => 'Tabel 1. Pengukuran kg/m<sup>2</sup> dan CO<sub>2</sub>',
+        'footnote' => 'Keterangan: a<sup>1</sup>, CO<sub>2</sub> arteri normal; p < 0,05.',
+        'col_alignments' => ['left', 'center'],
+        'rows' => [
+            [
+                ['text' => 'Parameter kg/m<sup>2</sup>', 'header' => true, 'align' => 'left', 'row_type' => 'header'],
+                ['text' => 'Nilai CO<sub>2</sub>', 'header' => true, 'align' => 'center', 'row_type' => 'header'],
+            ],
+            [
+                ['text' => 'Rerata H<sub>2</sub>O (10<sup>6</sup>)', 'header' => false, 'align' => 'left', 'row_type' => 'data'],
+                ['text' => '24,5 ± 1,2', 'header' => false, 'align' => 'center', 'row_type' => 'data'],
+            ],
+        ],
+    ],
+];
+
+$tmpSupDocx = sys_get_temp_dir() . '/kisi_test_sup_sub_' . uniqid() . '.docx';
+assertTrue(DocxGenerator::generate($supSubArticle, $masterDocx, $tmpSupDocx), 'DocxGenerator builds DOCX with <sup> and <sub> across prose, caption, cells, and footnote');
+$supDocXml = '';
+$supZip = new ZipArchive();
+if ($supZip->open($tmpSupDocx) === true) {
+    $supDocXml = (string) $supZip->getFromName('word/document.xml');
+    $supZip->close();
+}
+assertTrue(
+    strpos($supDocXml, '<w:vertAlign w:val="superscript"') !== false
+        && strpos($supDocXml, '<w:vertAlign w:val="subscript"') !== false,
+    'DocxGenerator emits WordprocessingML <w:vertAlign> superscript and subscript runs'
+);
+
+$supParsed = DocxParser::parse($tmpSupDocx);
+@unlink($tmpSupDocx);
+$supParsedPara = (string) ($supParsed['sections']['hasil'][0]['text'] ?? '');
+$supParsedTable = $supParsed['sections']['hasil'][1] ?? [];
+$supParsedCell0 = (string) ($supParsedTable['rows'][0][0]['text'] ?? '');
+$supParsedCell1 = (string) ($supParsedTable['rows'][0][1]['text'] ?? '');
+$supParsedFoot = (string) ($supParsedTable['footnote'] ?? '');
+assertTrue(
+    strpos($supParsedPara, 'CO<sub>2</sub>') !== false
+        && strpos($supParsedPara, 'H<sub>2</sub>O') !== false
+        && strpos($supParsedPara, 'kg/m<sup>2</sup>') !== false
+        && strpos($supParsedPara, '10<sup>6</sup>') !== false
+        && strpos($supParsedCell0, 'kg/m<sup>2</sup>') !== false
+        && strpos($supParsedCell1, 'CO<sub>2</sub>') !== false
+        && strpos($supParsedFoot, '<sup>1</sup>') !== false
+        && strpos($supParsedFoot, 'CO<sub>2</sub>') !== false,
+    'DocxParser round-trips <sup> and <sub> tags in body prose, table cells, and table footnotes'
+);
+
+$supJatsXml = JatsXmlGenerator::generate($supSubArticle);
+$supJatsDom = new DOMDocument();
+assertTrue($supJatsDom->loadXML($supJatsXml) !== false, 'JatsXmlGenerator outputs well-formed XML containing <sup> and <sub> elements');
+$supHtml = JatsHtmlRenderer::renderFullTextHtml($supJatsXml, ['form_language_mode' => 'bilingual']);
+assertTrue(
+    strpos($supJatsXml, 'CO<sub>2</sub>') !== false
+        && strpos($supJatsXml, 'kg/m<sup>2</sup>') !== false
+        && strpos($supJatsXml, '10<sup>6</sup>') !== false
+        && strpos($supHtml, 'CO<sub>2</sub>') !== false
+        && strpos($supHtml, 'H<sub>2</sub>O') !== false
+        && strpos($supHtml, 'kg/m<sup>2</sup>') !== false
+        && strpos($supHtml, '10<sup>6</sup>') !== false,
+    'JatsXmlGenerator and JatsHtmlRenderer emit and render <sup> and <sub> faithfully'
+);
+
+$supAuditRes = LanguageAuditor::audit([
+    'article_type' => 'ORIGINAL ARTICLE',
+    'title_id' => 'Uji kadar CO<sub>2</sub> dan BMI kg/m<sup>2</sup> pada pasien dewasa.',
+    'title_en' => 'Analysis of CO<sub>2</sub> and BMI kg/m<sup>2</sup> with VO<sub>2max</sub> levels.',
+    'abstract_id' => ['pendahuluan_metode' => 'Kadar H<sub>2</sub>O dan CO<sub>2</sub> diukur secara prospektif.', 'hasil' => '', 'kesimpulan_saran' => ''],
+    'abstract_en' => ['intro_methods' => 'Serum CO<sub>2</sub> and VO<sub>2max</sub> were evaluated cleanly.', 'results' => '', 'conclusions_recommendations' => ''],
+    'sections' => ['pendahuluan' => [['type' => 'paragraph', 'text' => 'Nilai CO<sub>2</sub>, H<sub>2</sub>O, VO<sub>2max</sub>, dan BMI 24 kg/m<sup>2</sup> terukur normal.']]],
+], ['body_lang' => 'id']);
+$supFalseIssues = array_filter($supAuditRes['issues'] ?? [], static fn ($iss) => in_array(strtolower((string) ($iss['found'] ?? '')), ['sup', 'sub', '2max'], true));
+assertTrue(empty($supFalseIssues), 'LanguageAuditor ignores <sup>/<sub> markup tags and contents during ID & EN spell audits');
+
+assertTrue(
+    strpos($studioViewOnlySrc, 'fmtBtnSup') !== false
+        && strpos($studioViewOnlySrc, 'fmtBtnSub') !== false
+        && strpos($studioViewOnlySrc, "applySelectionTypography('superscript')") !== false
+        && strpos($studioViewOnlySrc, "applySelectionTypography('subscript')") !== false
+        && strpos($studioViewOnlySrc, 'studioFindReplaceBar') !== false
+        && strpos($studioViewOnlySrc, 'findQueryInput') !== false
+        && strpos($studioViewOnlySrc, 'findCaseSensitive') !== false
+        && strpos($studioViewOnlySrc, 'findWholeWord') !== false
+        && strpos($studioViewOnlySrc, 'btnStudioUndo') !== false
+        && strpos($studioViewOnlySrc, 'btnStudioRedo') !== false
+        && strpos($studioJsOnlySrc, 'UNDO_MAX_SNAPSHOTS = 30') !== false
+        && strpos($studioJsOnlySrc, 'UNDO_TYPING_DEBOUNCE_MS = 600') !== false
+        && strpos($studioJsOnlySrc, 'function performUndo(') !== false
+        && strpos($studioJsOnlySrc, 'function performRedo(') !== false
+        && strpos($studioJsOnlySrc, 'function toggleFindReplaceBar(') !== false
+        && strpos($studioJsOnlySrc, 'function replaceAllFindMatches(') !== false
+        && strpos($studioJsOnlySrc, 'kisi-rich-cell') !== false
+        && strpos($studioJsOnlySrc, 'kisi-rich-caption') !== false
+        && strpos($studioJsOnlySrc, 'kisi-rich-footnote') !== false
+        && strpos($studioJsOnlySrc, 'stripInlineTagsPlainForCanvas(') !== false,
+    'Studio UI wires superscript/subscript shortcuts & toolbar, rich table/caption/footnote editors, Find & Replace bar, and 30-snapshot Undo/Redo engine'
+);
+
 if ($failures > 0) {
     fwrite(STDERR, "\nTotal test failures: {$failures}\n");
     exit(1);

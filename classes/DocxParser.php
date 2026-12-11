@@ -649,72 +649,73 @@ class DocxParser
         $rawParts = [];
 
         foreach ($xpath->query('./w:p', $cell) as $p) {
-            $t = trim(self::getElementText($p, $xpath));
-            if ($t === '' || strcasecmp($t, 'ABSTRAK') === 0 || strcasecmp($t, 'ABSTRACT') === 0) {
+            $tPlain = trim(self::getElementText($p, $xpath));
+            if ($tPlain === '' || strcasecmp($tPlain, 'ABSTRAK') === 0 || strcasecmp($tPlain, 'ABSTRACT') === 0) {
                 continue;
             }
+            $tRich = trim(self::getParagraphRichItalicText($p, $xpath, '', true));
 
             if ($lang === 'id') {
-                if (preg_match('/^Pendahuluan\s+dan\s+Metode$/iu', $t)) {
+                if (preg_match('/^Pendahuluan\s+dan\s+Metode$/iu', $tPlain)) {
                     $currentKey = 'pendahuluan_metode';
                     continue;
                 }
-                if (preg_match('/^Hasil$/iu', $t)) {
+                if (preg_match('/^Hasil$/iu', $tPlain)) {
                     $currentKey = 'hasil';
                     continue;
                 }
-                if (preg_match('/^Kesimpulan(?:\s+dan\s+(?:Saran|Implikasi(?:\s+Praktis)?))?$/iu', $t)) {
+                if (preg_match('/^Kesimpulan(?:\s+dan\s+(?:Saran|Implikasi(?:\s+Praktis)?))?$/iu', $tPlain)) {
                     $currentKey = 'kesimpulan_saran';
                     continue;
                 }
-                if (preg_match('/^Kata\s+Kunci\s*:\s*(.+)$/iu', $t, $m)) {
+                if (preg_match('/^Kata\s+Kunci\s*:\s*(.+)$/iu', $tRich, $m)) {
                     $result['keywords_id'] = rtrim(trim($m[1]), '.');
                     continue;
                 }
-                if (preg_match('/^Kontribusi\s+terhadap\s+Target\s+Pembangunan\s+Berkelanjutan/iu', $t)) {
+                if (preg_match('/^Kontribusi\s+terhadap\s+Target\s+Pembangunan\s+Berkelanjutan/iu', $tPlain)) {
                     $currentKey = 'sdgs_id';
                     continue;
                 }
 
                 if ($currentKey === 'sdgs_id') {
-                    $result['sdgs_id'] = trim(($result['sdgs_id'] ?? '') . ' ' . $t);
+                    $result['sdgs_id'] = trim(($result['sdgs_id'] ?? '') . ' ' . $tRich);
                     continue;
                 }
 
-                $rawParts[] = $t;
+                $rawParts[] = $tRich;
                 if ($currentKey !== '') {
-                    $result['abstract_id'][$currentKey] = trim($result['abstract_id'][$currentKey] . ' ' . $t);
+                    $result['abstract_id'][$currentKey] = trim($result['abstract_id'][$currentKey] . ' ' . $tRich);
                 }
             } else {
-                if (preg_match('/^Introduction\s+and\s+Methods$/iu', $t)) {
+                if (preg_match('/^Introduction\s+and\s+Methods$/iu', $tPlain)) {
                     $currentKey = 'intro_methods';
                     continue;
                 }
-                if (preg_match('/^Results$/iu', $t)) {
+                if (preg_match('/^Results$/iu', $tPlain)) {
                     $currentKey = 'results';
                     continue;
                 }
-                if (preg_match('/^Conclusions?(?:\s+and\s+(?:Recommendations?|Practical\s+Implications?))?$/iu', $t)) {
+                if (preg_match('/^Conclusions?(?:\s+and\s+(?:Recommendations?|Practical\s+Implications?))?$/iu', $tPlain)) {
                     $currentKey = 'conclusions_recommendations';
                     continue;
                 }
-                if (preg_match('/^Keywords\s*:\s*(.+)$/iu', $t, $m)) {
+                if (preg_match('/^Keywords\s*:\s*(.+)$/iu', $tRich, $m)) {
                     $result['keywords_en'] = rtrim(trim($m[1]), '.');
                     continue;
                 }
-                if (preg_match('/^Contribution\s+to\s+Sustainable\s+Development\s+Goals/iu', $t)) {
+                if (preg_match('/^Contribution\s+to\s+Sustainable\s+Development\s+Goals/iu', $tPlain)) {
                     $currentKey = 'sdgs_en';
                     continue;
                 }
 
                 if ($currentKey === 'sdgs_en') {
-                    $result['sdgs_en'] = trim(($result['sdgs_en'] ?? '') . ' ' . $t);
+                    $result['sdgs_en'] = trim(($result['sdgs_en'] ?? '') . ' ' . $tRich);
                     continue;
                 }
 
-                $rawParts[] = $t;
+                $rawParts[] = $tRich;
                 if ($currentKey !== '') {
-                    $result['abstract_en'][$currentKey] = trim($result['abstract_en'][$currentKey] . ' ' . $t);
+                    $result['abstract_en'][$currentKey] = trim($result['abstract_en'][$currentKey] . ' ' . $tRich);
                 }
             }
         }
@@ -1153,15 +1154,16 @@ class DocxParser
     }
 
     /**
-     * Extract text while preserving partial Word bold (<w:b/> / <w:bCs/>) as <b>...</b>
-     * and partial Word italic runs (<w:i/> / <w:iCs/>) as <i>...</i> markers.
-     * Skips wrapping an attribute if every non-whitespace run shares it (e.g. Heading2 bold,
+     * Extract text while preserving partial Word bold (<w:b/> / <w:bCs/>) as <b>...</b>,
+     * partial Word italic runs (<w:i/> / <w:iCs/>) as <i>...</i>, and superscript/subscript
+     * (<w:vertAlign w:val="superscript|subscript"/>) as <sup>...</sup> / <sub>...</sub>.
+     * Skips wrapping bold/italic if every non-whitespace run shares it (e.g. Heading2 bold,
      * Heading3 reverse-italic, or whole-paragraph italics) so template headings stay clean text.
      */
-    public static function getParagraphRichItalicText(DOMElement $el, DOMXPath $xpath, string $pStyle = ''): string
+    public static function getParagraphRichItalicText(DOMElement $el, DOMXPath $xpath, string $pStyle = '', bool $supSubOnly = false): string
     {
         $plain = self::getElementText($el, $xpath);
-        if (trim($plain) === '' || strcasecmp($pStyle, 'Heading3') === 0) {
+        if (trim($plain) === '') {
             return $plain;
         }
 
@@ -1191,40 +1193,68 @@ class DocxParser
 
             $isItalic = false;
             $isBold = false;
+            $isSup = false;
+            $isSub = false;
             if ($run instanceof DOMElement) {
-                foreach ($xpath->query('./w:rPr/w:i | ./w:rPr/w:iCs', $run) as $iEl) {
-                    if (!$iEl instanceof DOMElement) {
-                        continue;
+                if (!$supSubOnly) {
+                    foreach ($xpath->query('./w:rPr/w:i | ./w:rPr/w:iCs', $run) as $iEl) {
+                        if (!$iEl instanceof DOMElement) {
+                            continue;
+                        }
+                        $attrVal = strtolower(trim($iEl->getAttribute('w:val')));
+                        if ($attrVal === '' || !in_array($attrVal, ['0', 'false', 'off'], true)) {
+                            $isItalic = true;
+                            break;
+                        }
                     }
-                    $attrVal = strtolower(trim($iEl->getAttribute('w:val')));
-                    if ($attrVal === '' || !in_array($attrVal, ['0', 'false', 'off'], true)) {
-                        $isItalic = true;
-                        break;
+                    foreach ($xpath->query('./w:rPr/w:b | ./w:rPr/w:bCs', $run) as $bEl) {
+                        if (!$bEl instanceof DOMElement) {
+                            continue;
+                        }
+                        $attrVal = strtolower(trim($bEl->getAttribute('w:val')));
+                        if ($attrVal === '' || !in_array($attrVal, ['0', 'false', 'off'], true)) {
+                            $isBold = true;
+                            break;
+                        }
                     }
                 }
-                foreach ($xpath->query('./w:rPr/w:b | ./w:rPr/w:bCs', $run) as $bEl) {
-                    if (!$bEl instanceof DOMElement) {
+                foreach ($xpath->query('./w:rPr/w:vertAlign', $run) as $vaEl) {
+                    if (!$vaEl instanceof DOMElement) {
                         continue;
                     }
-                    $attrVal = strtolower(trim($bEl->getAttribute('w:val')));
-                    if ($attrVal === '' || !in_array($attrVal, ['0', 'false', 'off'], true)) {
-                        $isBold = true;
+                    $vaVal = strtolower(trim($vaEl->getAttribute('w:val')));
+                    if ($vaVal === 'superscript') {
+                        $isSup = true;
+                        $isSub = false;
+                        break;
+                    }
+                    if ($vaVal === 'subscript') {
+                        $isSub = true;
+                        $isSup = false;
                         break;
                     }
                 }
             }
 
             $segCount = count($segments);
-            if ($segCount > 0 && $segments[$segCount - 1]['italic'] === $isItalic && $segments[$segCount - 1]['bold'] === $isBold) {
+            if (
+                $segCount > 0
+                && $segments[$segCount - 1]['italic'] === $isItalic
+                && $segments[$segCount - 1]['bold'] === $isBold
+                && $segments[$segCount - 1]['sup'] === $isSup
+                && $segments[$segCount - 1]['sub'] === $isSub
+            ) {
                 $segments[$segCount - 1]['text'] .= $valStr;
             } else {
-                $segments[] = ['text' => $valStr, 'italic' => $isItalic, 'bold' => $isBold];
+                $segments[] = ['text' => $valStr, 'italic' => $isItalic, 'bold' => $isBold, 'sup' => $isSup, 'sub' => $isSub];
             }
         }
 
         $nonWsTotal = 0;
         $nonWsItalic = 0;
         $nonWsBold = 0;
+        $nonWsSup = 0;
+        $nonWsSub = 0;
         foreach ($segments as $seg) {
             $len = mb_strlen(preg_replace('/\s+/u', '', $seg['text']), 'UTF-8');
             $nonWsTotal += $len;
@@ -1234,11 +1264,20 @@ class DocxParser
             if ($seg['bold']) {
                 $nonWsBold += $len;
             }
+            if ($seg['sup']) {
+                $nonWsSup += $len;
+            }
+            if ($seg['sub']) {
+                $nonWsSub += $len;
+            }
         }
 
-        $hasPartialItalic = ($nonWsTotal > 0 && $nonWsItalic > 0 && $nonWsItalic < $nonWsTotal);
-        $hasPartialBold = ($nonWsTotal > 0 && $nonWsBold > 0 && $nonWsBold < $nonWsTotal);
-        if (!$hasPartialItalic && !$hasPartialBold) {
+        $skipItalicBold = $supSubOnly || (strcasecmp($pStyle, 'Heading3') === 0);
+        $hasPartialItalic = !$skipItalicBold && ($nonWsTotal > 0 && $nonWsItalic > 0 && $nonWsItalic < $nonWsTotal);
+        $hasPartialBold = !$skipItalicBold && ($nonWsTotal > 0 && $nonWsBold > 0 && $nonWsBold < $nonWsTotal);
+        $hasSup = ($nonWsSup > 0);
+        $hasSub = ($nonWsSub > 0);
+        if (!$hasPartialItalic && !$hasPartialBold && !$hasSup && !$hasSub) {
             return $plain;
         }
 
@@ -1247,12 +1286,19 @@ class DocxParser
             $t = $seg['text'];
             $useBold = $hasPartialBold && $seg['bold'];
             $useItalic = $hasPartialItalic && $seg['italic'];
-            if ((!$useBold && !$useItalic) || trim($t) === '') {
+            $useSup = $seg['sup'];
+            $useSub = $seg['sub'];
+            if ((!$useBold && !$useItalic && !$useSup && !$useSub) || trim($t) === '') {
                 $out .= $t;
                 continue;
             }
             if (preg_match('/^(\s*)(.*?)(\s*)$/us', $t, $m)) {
                 $inner = $m[2];
+                if ($useSub) {
+                    $inner = '<sub>' . $inner . '</sub>';
+                } elseif ($useSup) {
+                    $inner = '<sup>' . $inner . '</sup>';
+                }
                 if ($useItalic) {
                     $inner = '<i>' . $inner . '</i>';
                 }
@@ -1261,7 +1307,8 @@ class DocxParser
                 }
                 $out .= $m[1] . $inner . $m[3];
             } else {
-                $inner = $useItalic ? ('<i>' . $t . '</i>') : $t;
+                $inner = $useSub ? ('<sub>' . $t . '</sub>') : ($useSup ? ('<sup>' . $t . '</sup>') : $t);
+                $inner = $useItalic ? ('<i>' . $inner . '</i>') : $inner;
                 $out .= $useBold ? ('<b>' . $inner . '</b>') : $inner;
             }
         }
@@ -1303,10 +1350,14 @@ class DocxParser
         foreach ($xpath->query('.//w:t | .//w:br | .//w:cr', $el) as $node) {
             $parent = $node->parentNode;
             $inFallback = false;
+            $run = null;
             while ($parent && $parent !== $el) {
                 if ($parent->localName === 'Fallback') {
                     $inFallback = true;
                     break;
+                }
+                if ($run === null && $parent instanceof DOMElement && $parent->localName === 'r') {
+                    $run = $parent;
                 }
                 $parent = $parent->parentNode;
             }
@@ -1314,16 +1365,31 @@ class DocxParser
                 continue;
             }
             if ($node->localName === 'br' || $node->localName === 'cr') {
-                $trimmed = trim($buf);
+                $trimmed = trim(LatinAutoItalicizer::normalizeInlineItalicTags($buf));
                 if ($trimmed !== '') {
                     $lines[] = $trimmed;
                 }
                 $buf = '';
             } else {
-                $buf .= $node->nodeValue;
+                $txt = (string) $node->nodeValue;
+                if ($txt !== '' && $run instanceof DOMElement) {
+                    $vaVal = '';
+                    foreach ($xpath->query('./w:rPr/w:vertAlign', $run) as $vaEl) {
+                        if ($vaEl instanceof DOMElement) {
+                            $vaVal = strtolower(trim($vaEl->getAttribute('w:val')));
+                            break;
+                        }
+                    }
+                    if ($vaVal === 'superscript' && trim($txt) !== '') {
+                        $txt = '<sup>' . $txt . '</sup>';
+                    } elseif ($vaVal === 'subscript' && trim($txt) !== '') {
+                        $txt = '<sub>' . $txt . '</sub>';
+                    }
+                }
+                $buf .= $txt;
             }
         }
-        $trimmed = trim($buf);
+        $trimmed = trim(LatinAutoItalicizer::normalizeInlineItalicTags($buf));
         if ($trimmed !== '') {
             $lines[] = $trimmed;
         }

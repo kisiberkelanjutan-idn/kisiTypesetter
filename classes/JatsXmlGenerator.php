@@ -840,18 +840,26 @@ class JatsXmlGenerator
             if ($segText === '') {
                 continue;
             }
-            $isBold = !empty($seg['bold']);
             $targetParent = $parent;
-            if ($isBold) {
+            if (!empty($seg['bold'])) {
                 $boldEl = $dom->createElement('bold');
-                $parent->appendChild($boldEl);
+                $targetParent->appendChild($boldEl);
                 $targetParent = $boldEl;
             }
-
             if (!empty($seg['italic'])) {
                 $italicEl = $dom->createElement('italic');
-                $italicEl->appendChild($dom->createTextNode($segText));
                 $targetParent->appendChild($italicEl);
+                $targetParent = $italicEl;
+            }
+            if (!empty($seg['sup']) || !empty($seg['sub'])) {
+                $vertTag = !empty($seg['sup']) ? 'sup' : 'sub';
+                $vertEl = $dom->createElement($vertTag);
+                $vertEl->appendChild($dom->createTextNode($segText));
+                $targetParent->appendChild($vertEl);
+                continue;
+            }
+            if (!empty($seg['italic'])) {
+                $targetParent->appendChild($dom->createTextNode($segText));
                 continue;
             }
             foreach (LatinTermFormatter::split($segText, $withEnglish) as $segment) {
@@ -882,12 +890,27 @@ class JatsXmlGenerator
             return;
         }
         foreach (LatinTermFormatter::expandRuns(HealthTableFormatter::splitStatisticalInlineRuns($text)) as $seg) {
-            if ($seg['sup']) {
-                $parent->appendChild($dom->createElement('sup', $seg['text']));
-            } elseif ($seg['italic']) {
-                $parent->appendChild($dom->createElement('italic', $seg['text']));
+            $targetParent = $parent;
+            if (!empty($seg['bold'])) {
+                $bEl = $dom->createElement('bold');
+                $targetParent->appendChild($bEl);
+                $targetParent = $bEl;
+            }
+            if (!empty($seg['italic'])) {
+                $iEl = $dom->createElement('italic');
+                $targetParent->appendChild($iEl);
+                $targetParent = $iEl;
+            }
+            if (!empty($seg['sup'])) {
+                $supEl = $dom->createElement('sup');
+                $supEl->appendChild($dom->createTextNode((string) $seg['text']));
+                $targetParent->appendChild($supEl);
+            } elseif (!empty($seg['sub'])) {
+                $subEl = $dom->createElement('sub');
+                $subEl->appendChild($dom->createTextNode((string) $seg['text']));
+                $targetParent->appendChild($subEl);
             } else {
-                $parent->appendChild($dom->createTextNode($seg['text']));
+                $targetParent->appendChild($dom->createTextNode((string) $seg['text']));
             }
         }
     }

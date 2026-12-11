@@ -441,10 +441,10 @@ class HealthTableFormatter
     }
 
     /**
-     * Split a cell string into inline styled runs so statistical symbols (p, n, χ², SD, CI, OR)
-     * render with proper medical typography (italic variables, superscript 2).
+     * Split a cell string or table footnote into statistical & rich-inline typography runs
+     * so tables and footnotes render proper medical typography (italic variables, superscript, subscript, bold, & χ²).
      *
-     * @return array<int, array{text: string, italic: bool, sup: bool}>
+     * @return array<int, array{text: string, bold: bool, italic: bool, sup: bool, sub: bool}>
      */
     public static function splitStatisticalInlineRuns(string $text): array
     {
@@ -452,23 +452,44 @@ class HealthTableFormatter
             return [];
         }
 
-        // Tokenize p-value, (n), χ², X2, OR, aOR, CI, SD, IQR, p < 0.05
-        $pattern = '/(\bp(?=\-value\b|\s*[<=<>]\s*0[.,]|\s*\))|\b(?<=\()n(?=\))|\b(?:aOR|OR|RR|HR|SD|SE|IQR|CI)\b|χ²|X2)/u';
-        $parts = preg_split($pattern, $text, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
-        if (!$parts) {
-            return [['text' => $text, 'italic' => false, 'sup' => false]];
+        $styleSegments = LatinAutoItalicizer::splitInlineStyleSegments($text);
+        if (empty($styleSegments)) {
+            return [];
         }
 
+        // Tokenize p-value, (n), χ², X2, OR, aOR, RR, HR, SD, SE, IQR, CI, p < 0.05 inside plain spans
+        $pattern = '/(\bp(?=\-value\b|\s*[<=<>]\s*0[.,]|\s*\))|\b(?<=\()n(?=\))|\b(?:aOR|OR|RR|HR|SD|SE|IQR|CI)\b|χ²|X2)/u';
         $runs = [];
-        foreach ($parts as $part) {
-            if ($part === 'p' || $part === 'n' || in_array($part, ['OR', 'aOR', 'RR', 'HR', 'SD', 'SE', 'IQR', 'CI'], true)) {
-                $runs[] = ['text' => $part, 'italic' => true, 'sup' => false];
-            } elseif ($part === 'χ²' || $part === 'X2') {
-                $sym = ($part === 'χ²') ? 'χ' : 'X';
-                $runs[] = ['text' => $sym, 'italic' => true, 'sup' => false];
-                $runs[] = ['text' => '2', 'italic' => false, 'sup' => true];
-            } else {
-                $runs[] = ['text' => $part, 'italic' => false, 'sup' => false];
+        foreach ($styleSegments as $seg) {
+            $segText = (string) ($seg['text'] ?? '');
+            if ($segText === '') {
+                continue;
+            }
+            $isBold = !empty($seg['bold']);
+            $isItalic = !empty($seg['italic']);
+            $isSup = !empty($seg['sup']);
+            $isSub = !empty($seg['sub']);
+
+            if ($isBold || $isItalic || $isSup || $isSub) {
+                $runs[] = ['text' => $segText, 'bold' => $isBold, 'italic' => $isItalic, 'sup' => $isSup, 'sub' => $isSub];
+                continue;
+            }
+
+            $parts = preg_split($pattern, $segText, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+            if (!$parts) {
+                $runs[] = ['text' => $segText, 'bold' => false, 'italic' => false, 'sup' => false, 'sub' => false];
+                continue;
+            }
+            foreach ($parts as $part) {
+                if ($part === 'p' || $part === 'n' || in_array($part, ['OR', 'aOR', 'RR', 'HR', 'SD', 'SE', 'IQR', 'CI'], true)) {
+                    $runs[] = ['text' => $part, 'bold' => false, 'italic' => true, 'sup' => false, 'sub' => false];
+                } elseif ($part === 'χ²' || $part === 'X2') {
+                    $sym = ($part === 'χ²') ? 'χ' : 'X';
+                    $runs[] = ['text' => $sym, 'bold' => false, 'italic' => true, 'sup' => false, 'sub' => false];
+                    $runs[] = ['text' => '2', 'bold' => false, 'italic' => false, 'sup' => true, 'sub' => false];
+                } else {
+                    $runs[] = ['text' => $part, 'bold' => false, 'italic' => false, 'sup' => false, 'sub' => false];
+                }
             }
         }
         return $runs;

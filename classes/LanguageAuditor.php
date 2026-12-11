@@ -601,11 +601,13 @@ class LanguageAuditor
                 $issues = array_merge($issues, self::checkSingleSpaceRule($text, 'id', $fieldPath, $fieldLabel));
             }
 
-            // 2. Identify inline formatting tags (<i>/<em>/<b>/<strong>) and parenthetical spans (...)
+            // 2. Identify inline formatting tags (<i>/<em>/<b>/<strong>/<sup>/<sub>) and parenthetical spans (...)
             $tagRanges = [];
             $italicRanges = [];
-            if (preg_match_all('#<\s*(/?)\s*(i|em|b|strong)\b[^>]*>#iu', $text, $tm, PREG_OFFSET_CAPTURE)) {
+            $vertAlignRanges = [];
+            if (preg_match_all('#<\s*(/?)\s*(i|em|b|strong|sup|sub)\b[^>]*>#iu', $text, $tm, PREG_OFFSET_CAPTURE)) {
                 $openItalicStart = null;
+                $openVertStart = null;
                 foreach ($tm[0] as $idx => $tagMatch) {
                     $tStart = $tagMatch[1];
                     $tEnd = $tStart + strlen($tagMatch[0]);
@@ -618,6 +620,13 @@ class LanguageAuditor
                         } elseif ($isClose && $openItalicStart !== null) {
                             $italicRanges[] = [$openItalicStart, $tStart];
                             $openItalicStart = null;
+                        }
+                    } elseif ($tagName === 'sup' || $tagName === 'sub') {
+                        if (!$isClose && $openVertStart === null) {
+                            $openVertStart = $tEnd;
+                        } elseif ($isClose && $openVertStart !== null) {
+                            $vertAlignRanges[] = [$openVertStart, $tStart];
+                            $openVertStart = null;
                         }
                     }
                 }
@@ -648,6 +657,16 @@ class LanguageAuditor
                         }
                     }
                     if ($inTag) {
+                        continue;
+                    }
+                    $inVertSpan = false;
+                    foreach ($vertAlignRanges as $vr) {
+                        if ($offset >= $vr[0] && $offset < $vr[1]) {
+                            $inVertSpan = true;
+                            break;
+                        }
+                    }
+                    if ($inVertSpan) {
                         continue;
                     }
 
@@ -754,9 +773,23 @@ class LanguageAuditor
                 $issues = array_merge($issues, self::checkSingleSpaceRule($text, 'en', $fieldPath, $fieldLabel));
             }
             $enTagRanges = [];
-            if (preg_match_all('#<\s*(/?)\s*(?:i|em|b|strong)\b[^>]*>#iu', $text, $etm, PREG_OFFSET_CAPTURE)) {
-                foreach ($etm[0] as $tagMatch) {
-                    $enTagRanges[] = [$tagMatch[1], $tagMatch[1] + strlen($tagMatch[0])];
+            $enVertAlignRanges = [];
+            if (preg_match_all('#<\s*(/?)\s*(i|em|b|strong|sup|sub)\b[^>]*>#iu', $text, $etm, PREG_OFFSET_CAPTURE)) {
+                $openEnVertStart = null;
+                foreach ($etm[0] as $idx => $tagMatch) {
+                    $tStart = $tagMatch[1];
+                    $tEnd = $tStart + strlen($tagMatch[0]);
+                    $enTagRanges[] = [$tStart, $tEnd];
+                    $isClose = ($etm[1][$idx][0] ?? '') === '/';
+                    $tName = strtolower((string) ($etm[2][$idx][0] ?? ''));
+                    if ($tName === 'sup' || $tName === 'sub') {
+                        if (!$isClose && $openEnVertStart === null) {
+                            $openEnVertStart = $tEnd;
+                        } elseif ($isClose && $openEnVertStart !== null) {
+                            $enVertAlignRanges[] = [$openEnVertStart, $tStart];
+                            $openEnVertStart = null;
+                        }
+                    }
                 }
             }
             if (preg_match_all('/[A-Za-z]+(?:[\-\'][A-Za-z]+)*/', $text, $matches, PREG_OFFSET_CAPTURE)) {
@@ -770,6 +803,14 @@ class LanguageAuditor
                         if ($offset >= $rg[0] && $offset < $rg[1]) {
                             $insideEnTag = true;
                             break;
+                        }
+                    }
+                    if (!$insideEnTag) {
+                        foreach ($enVertAlignRanges as $evr) {
+                            if ($offset >= $evr[0] && $offset < $evr[1]) {
+                                $insideEnTag = true;
+                                break;
+                            }
                         }
                     }
                     if ($insideEnTag || self::shouldSkipToken($token, $lower, $text, $offset, $ignoreSet)) {

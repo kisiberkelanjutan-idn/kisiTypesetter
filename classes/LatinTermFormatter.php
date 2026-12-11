@@ -136,11 +136,11 @@ class LatinTermFormatter
     }
 
     /**
-     * Subdivide already-styled runs (e.g. statistical runs with italic/sup flags)
-     * so Latin terms inside roman segments become italic without losing flags.
+     * Subdivide already-styled runs (e.g. statistical runs with bold/italic/sup/sub flags)
+     * so Latin terms inside roman segments become italic without losing vertical alignment or bold flags.
      *
-     * @param array<int, array{text: string, italic?: bool, sup?: bool}> $runs
-     * @return array<int, array{text: string, italic?: bool, sup?: bool}>
+     * @param array<int, array{text: string, bold?: bool, italic?: bool, sup?: bool, sub?: bool}> $runs
+     * @return array<int, array{text: string, bold?: bool, italic?: bool, sup?: bool, sub?: bool}>
      */
     public static function expandRuns(array $runs): array
     {
@@ -150,7 +150,7 @@ class LatinTermFormatter
             if ($runText === '') {
                 continue;
             }
-            if (!empty($run['italic']) || !empty($run['sup'])) {
+            if (!empty($run['italic']) || !empty($run['sup']) || !empty($run['sub'])) {
                 $expanded[] = $run;
                 continue;
             }

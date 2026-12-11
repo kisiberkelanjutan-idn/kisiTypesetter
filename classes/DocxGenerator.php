@@ -1159,7 +1159,7 @@ class DocxGenerator
                 self::appendLatinRuns($dom, $p, rtrim(trim($m[2]), '.'), ['bold' => false, 'sz' => '20', 'noFont' => true]);
             }
         } else {
-            $p->appendChild(self::createRun($dom, $caption, ['bold' => true, 'sz' => '20', 'noFont' => true]));
+            self::appendLatinRuns($dom, $p, $caption, ['bold' => true, 'sz' => '20', 'noFont' => true]);
         }
         return $p;
     }
@@ -1185,8 +1185,10 @@ class DocxGenerator
 
         foreach (LatinTermFormatter::expandRuns(HealthTableFormatter::splitStatisticalInlineRuns($footnote)) as $seg) {
             $p->appendChild(self::createRun($dom, $seg['text'], [
-                'italic' => $seg['italic'],
-                'superscript' => $seg['sup'],
+                'bold' => !empty($seg['bold']),
+                'italic' => !empty($seg['italic']),
+                'superscript' => !empty($seg['sup']),
+                'subscript' => !empty($seg['sub']),
                 'sz' => '17',
                 'color' => '334155',
                 'noFont' => true,
@@ -1388,9 +1390,10 @@ class DocxGenerator
                 if ($cellText !== '') {
                     foreach (LatinTermFormatter::expandRuns(HealthTableFormatter::splitStatisticalInlineRuns($cellText)) as $seg) {
                         $p->appendChild(self::createRun($dom, $seg['text'], [
-                            'bold' => $isBold,
-                            'italic' => $seg['italic'],
-                            'superscript' => $seg['sup'],
+                            'bold' => $isBold || !empty($seg['bold']),
+                            'italic' => !empty($seg['italic']),
+                            'superscript' => !empty($seg['sup']),
+                            'subscript' => !empty($seg['sub']),
                             'sz' => '19',
                             'color' => $isHeaderRow ? '0A1D30' : '1E293B',
                             'noFont' => true,
@@ -1583,6 +1586,11 @@ class DocxGenerator
             if (!empty($seg['bold'])) {
                 $segOpts['bold'] = true;
             }
+            if (!empty($seg['sup'])) {
+                $segOpts['superscript'] = true;
+            } elseif (!empty($seg['sub'])) {
+                $segOpts['subscript'] = true;
+            }
             if (!empty($seg['italic'])) {
                 if ($baseItalic) {
                     $segOpts['italic'] = false;
@@ -1590,6 +1598,11 @@ class DocxGenerator
                 } else {
                     $segOpts['italic'] = true;
                 }
+                $parent->appendChild(self::createRun($dom, $segText, $segOpts));
+                continue;
+            }
+            if (!empty($seg['sup']) || !empty($seg['sub'])) {
+                // Keep chemical/scientific notation inside <sup>/<sub> intact without auto-italicizing tokens
                 $parent->appendChild(self::createRun($dom, $segText, $segOpts));
                 continue;
             }
@@ -1671,6 +1684,10 @@ class DocxGenerator
         if (!empty($opts['superscript'])) {
             $va = $dom->createElementNS(self::NS_W, 'w:vertAlign');
             $va->setAttribute('w:val', 'superscript');
+            $rPr->appendChild($va);
+        } elseif (!empty($opts['subscript'])) {
+            $va = $dom->createElementNS(self::NS_W, 'w:vertAlign');
+            $va->setAttribute('w:val', 'subscript');
             $rPr->appendChild($va);
         }
 

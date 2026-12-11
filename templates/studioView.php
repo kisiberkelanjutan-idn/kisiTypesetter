@@ -138,6 +138,8 @@ $studioBootPayload = [
                 <button type="button" class="btn btn-outline btn-xs" onmousedown="event.preventDefault()" onclick="applySelectionTypography('bold')" title="Bold (Ctrl+B)"><strong>B</strong></button>
                 <button type="button" class="btn btn-outline btn-xs" onmousedown="event.preventDefault()" onclick="applySelectionTypography('italic')" title="Italic (Ctrl+I)"><em>I</em></button>
                 <button type="button" class="btn btn-outline btn-xs" onmousedown="event.preventDefault()" onclick="applySelectionTypography('bolditalic')" title="Bold Italic"><strong><em>BI</em></strong></button>
+                <button type="button" class="btn btn-outline btn-xs" onmousedown="event.preventDefault()" onclick="applySelectionTypography('superscript')" title="Superscript (Ctrl+.)">X<sup>2</sup></button>
+                <button type="button" class="btn btn-outline btn-xs" onmousedown="event.preventDefault()" onclick="applySelectionTypography('subscript')" title="Subscript (Ctrl+,)">X<sub>2</sub></button>
                 <button type="button" class="btn btn-outline btn-xs" onmousedown="event.preventDefault()" onclick="applySelectionTypography('clear')" title="Hapus Format (Ctrl+\)">Clear</button>
                 <button type="button" class="btn btn-outline btn-xs" onclick="normalizeAllArticleSpacing(true)">✂️ Rapikan Spasi</button>
                 <button type="button" class="btn btn-outline btn-xs" onclick="runAutoItalicizeArticle()">✨ Auto-Italic Latin &amp; EN</button>
@@ -150,6 +152,16 @@ $studioBootPayload = [
             </div>
             <div class="ctx-tools ctx-view-references" style="display:none;gap:8px;align-items:center;flex-wrap:wrap;flex:1 1 auto;"><strong style="font-size:12px;">📚 Daftar Sumber Pustaka (<span id="journalRefStyleLabel">Gaya Vancouver</span>)</strong></div>
             <div class="ctx-tools ctx-view-references" style="display:none;gap:6px;"><button type="button" class="btn btn-teal btn-xs" onclick="formatVancouverReferencesAjax()">📚 Format Gaya Jurnal</button><button type="button" class="btn btn-primary btn-xs" onclick="syncReferencesToOjsMenu()">📤 Parser ke References OJS</button></div>
+            <div class="canvas-global-tools">
+                <button type="button" class="btn btn-outline btn-xs" id="btnStudioUndo" onclick="performUndo()" disabled title="Batalkan perubahan (Ctrl+Z)">↶ Undo</button>
+                <button type="button" class="btn btn-outline btn-xs" id="btnStudioRedo" onclick="performRedo()" disabled title="Ulangi perubahan (Ctrl+Shift+Z)">↷ Redo</button>
+                <button type="button" class="btn btn-outline btn-xs" id="btnOpenFindReplace" onclick="toggleFindReplaceBar()" title="Cari &amp; Ganti di Seluruh Naskah (Ctrl+F)">🔎 Cari</button>
+            </div>
+        </div>
+
+        <div class="studio-find-bar" id="studioFindReplaceBar" role="search" aria-label="Cari &amp; Ganti Naskah">
+            <div class="fr-group"><input type="search" id="findQueryInput" placeholder="Cari di seluruh naskah (Ctrl+F)..." oninput="refreshFindMatches(true)"><span class="fr-counter" id="findMatchCounter">0 ditemukan</span><button type="button" class="btn btn-outline btn-xs" id="btnFindPrev" onclick="findNavigateMatch(-1)" title="Sebelumnya">◀ Prev</button><button type="button" class="btn btn-outline btn-xs" id="btnFindNext" onclick="findNavigateMatch(1)" title="Berikutnya">Next ▶</button><label class="fr-opt"><input type="checkbox" id="findCaseSensitive" onchange="refreshFindMatches(true)"> Aa</label><label class="fr-opt"><input type="checkbox" id="findWholeWord" onchange="refreshFindMatches(true)"> Kata Utuh</label></div>
+            <div class="fr-group"><input type="text" id="findReplaceInput" placeholder="Ganti dengan..."><button type="button" class="btn btn-outline btn-xs" onclick="replaceCurrentFindMatch()">Ganti</button><button type="button" class="btn btn-teal btn-xs" onclick="replaceAllFindMatches()">Ganti Semua</button><button type="button" class="btn btn-outline btn-xs" onclick="toggleFindReplaceBar(false)" title="Tutup (Esc)">✕</button></div>
         </div>
 
         <div class="canvas-scroll-area" id="canvasScrollArea">
@@ -405,6 +417,8 @@ $studioBootPayload = [
     <button type="button" class="kisi-fmt-btn" id="fmtBtnBold" onmousedown="event.preventDefault()" onclick="applySelectionTypography('bold')" title="Tebal (Ctrl+B)"><strong>B</strong></button>
     <button type="button" class="kisi-fmt-btn" id="fmtBtnItalic" onmousedown="event.preventDefault()" onclick="applySelectionTypography('italic')" title="Miring (Ctrl+I)"><em>I</em></button>
     <button type="button" class="kisi-fmt-btn" id="fmtBtnBoldItalic" onmousedown="event.preventDefault()" onclick="applySelectionTypography('bolditalic')" title="Tebal &amp; Miring"><strong><em>BI</em></strong></button>
+    <button type="button" class="kisi-fmt-btn" id="fmtBtnSup" onmousedown="event.preventDefault()" onclick="applySelectionTypography('superscript')" title="Superscript (Ctrl+.)">X<sup>2</sup></button>
+    <button type="button" class="kisi-fmt-btn" id="fmtBtnSub" onmousedown="event.preventDefault()" onclick="applySelectionTypography('subscript')" title="Subscript (Ctrl+,)">X<sub>2</sub></button>
     <span class="kisi-fmt-sep"></span>
     <button type="button" class="kisi-fmt-btn" id="fmtBtnClear" onmousedown="event.preventDefault()" onclick="applySelectionTypography('clear')" title="Hapus Format (Ctrl+\)">✕</button>
 </div>

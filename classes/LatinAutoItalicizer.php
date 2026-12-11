@@ -588,39 +588,49 @@ class LatinAutoItalicizer
             $out = (string) preg_replace('#<i>\s*(et\s+al\.?)\s*</i>#iu', '$1', $out);
         }
 
-        // 3. Apply automatic italicization ONLY on segments outside existing <i>...</i> tags
-        //    so author/editor custom italics (and bold <b>...</b> spans) are preserved intact!
+        // 3. Apply automatic italicization ONLY on segments outside existing <i>...</i> (and <sup>/<sub>) tags
+        //    so author/editor custom italics, bold <b>...</b>, superscript, and subscript spans are preserved intact!
         $segments = self::splitInlineStyleSegments($out);
         $rebuilt = '';
         foreach ($segments as $seg) {
-            if ($seg['italic']) {
-                $inner = '<i>' . $seg['text'] . '</i>';
-                $rebuilt .= $seg['bold'] ? ('<b>' . $inner . '</b>') : $inner;
-            } else {
-                $formattedSeg = self::italicizePlainSegment($seg['text'], $lang, $extraSpeciesEpithets, $ignoreSet, $contextMode);
-                $rebuilt .= $seg['bold'] ? ('<b>' . $formattedSeg . '</b>') : $formattedSeg;
+            $inner = ($seg['italic'] || !empty($seg['sup']) || !empty($seg['sub']))
+                ? $seg['text']
+                : self::italicizePlainSegment($seg['text'], $lang, $extraSpeciesEpithets, $ignoreSet, $contextMode);
+            if (!empty($seg['sub'])) {
+                $inner = '<sub>' . $inner . '</sub>';
+            } elseif (!empty($seg['sup'])) {
+                $inner = '<sup>' . $inner . '</sup>';
             }
+            if ($seg['italic']) {
+                $inner = '<i>' . $inner . '</i>';
+            }
+            if ($seg['bold']) {
+                $inner = '<b>' . $inner . '</b>';
+            }
+            $rebuilt .= $inner;
         }
 
         return self::normalizeInlineItalicTags($rebuilt);
     }
 
     /**
-     * Normalize inline typography tags (`<em>` -> `<i>`, `<strong>` -> `<b>`),
-     * preserve nested bold/italic cleanly, and drop empty/unbalanced tags.
+     * Normalize inline typography tags (`<em>` -> `<i>`, `<strong>` -> `<b>`, `<sup>`, `<sub>`),
+     * preserve nested bold/italic/sup/sub cleanly, and drop empty/unbalanced tags.
      */
     public static function normalizeInlineItalicTags(string $text): string
     {
         if (
             $text === ''
-            || (stripos($text, '<i') === false && stripos($text, '<em') === false && stripos($text, '<b') === false && stripos($text, '<strong') === false)
+            || (stripos($text, '<i') === false && stripos($text, '<em') === false
+                && stripos($text, '<b') === false && stripos($text, '<strong') === false
+                && stripos($text, '<sup') === false && stripos($text, '<sub') === false)
         ) {
             return $text;
         }
 
         $s = (string) preg_replace('#<\s*(/?)\s*em\s*>#iu', '<$1i>', $text);
         $s = (string) preg_replace('#<\s*(/?)\s*strong\s*>#iu', '<$1b>', $s);
-        $s = (string) preg_replace('#<\s*(/?)\s*(i|b)\s*>#iu', '<$1$2>', $s);
+        $s = (string) preg_replace('#<\s*(/?)\s*(i|b|sup|sub)\s*>#iu', '<$1$2>', $s);
 
         $segments = self::splitInlineStyleSegments($s);
         $clean = '';
@@ -629,7 +639,9 @@ class LatinAutoItalicizer
             if ($t === '') {
                 continue;
             }
-            if (!$seg['bold'] && !$seg['italic']) {
+            $hasSup = !empty($seg['sup']);
+            $hasSub = !empty($seg['sub']);
+            if (!$seg['bold'] && !$seg['italic'] && !$hasSup && !$hasSub) {
                 $clean .= $t;
                 continue;
             }
@@ -639,6 +651,11 @@ class LatinAutoItalicizer
             }
             if (preg_match('/^(\s*)(.*?)(\s*)$/us', $t, $m)) {
                 $core = $m[2];
+                if ($hasSub) {
+                    $core = '<sub>' . $core . '</sub>';
+                } elseif ($hasSup) {
+                    $core = '<sup>' . $core . '</sup>';
+                }
                 if ($seg['italic']) {
                     $core = '<i>' . $core . '</i>';
                 }
@@ -651,28 +668,32 @@ class LatinAutoItalicizer
 
         $clean = (string) preg_replace('#</i>(\s*)<i>#u', '$1', $clean);
         $clean = (string) preg_replace('#</b>(\s*)<b>#u', '$1', $clean);
+        $clean = (string) preg_replace('#</sup><sup>#u', '', $clean);
+        $clean = (string) preg_replace('#</sub><sub>#u', '', $clean);
         return $clean;
     }
 
     /**
-     * Strip `<i>`, `<em>`, `<b>`, and `<strong>` tags while keeping all inner text intact.
+     * Strip `<i>`, `<em>`, `<b>`, `<strong>`, `<sup>`, and `<sub>` tags while keeping all inner text intact.
      */
     public static function stripInlineTags(string $text): string
     {
         if (
             $text === ''
-            || (stripos($text, '<i') === false && stripos($text, '<em') === false && stripos($text, '<b') === false && stripos($text, '<strong') === false)
+            || (stripos($text, '<i') === false && stripos($text, '<em') === false
+                && stripos($text, '<b') === false && stripos($text, '<strong') === false
+                && stripos($text, '<sup') === false && stripos($text, '<sub') === false)
         ) {
             return $text;
         }
-        return (string) preg_replace('#<\s*/?\s*(?:i|em|b|strong)\s*>#iu', '', $text);
+        return (string) preg_replace('#<\s*/?\s*(?:i|em|b|strong|sup|sub)\s*>#iu', '', $text);
     }
 
     /**
-     * Split a string containing inline `<i>`/`<em>` and `<b>`/`<strong>` tags into ordered runs.
-     * Merges adjacent runs with identical bold/italic flags cleanly.
+     * Split a string containing inline `<i>`/`<em>`, `<b>`/`<strong>`, `<sup>`, and `<sub>` tags into ordered runs.
+     * Merges adjacent runs with identical formatting flags cleanly.
      *
-     * @return array<int, array{text: string, bold: bool, italic: bool}>
+     * @return array<int, array{text: string, bold: bool, italic: bool, sup: bool, sub: bool}>
      */
     public static function splitInlineStyleSegments(string $text): array
     {
@@ -684,26 +705,40 @@ class LatinAutoItalicizer
             && stripos($text, '<em') === false
             && stripos($text, '<b') === false
             && stripos($text, '<strong') === false
+            && stripos($text, '<sup') === false
+            && stripos($text, '<sub') === false
         ) {
-            return [['text' => $text, 'bold' => false, 'italic' => false]];
+            return [['text' => $text, 'bold' => false, 'italic' => false, 'sup' => false, 'sub' => false]];
         }
 
-        $tokens = preg_split('#(<\s*/?\s*(?:i|em|b|strong)\s*>)#iu', $text, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        $tokens = preg_split('#(<\s*/?\s*(?:i|em|b|strong|sup|sub)\s*>)#iu', $text, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
         if (!is_array($tokens)) {
-            return [['text' => self::stripInlineTags($text), 'bold' => false, 'italic' => false]];
+            return [['text' => self::stripInlineTags($text), 'bold' => false, 'italic' => false, 'sup' => false, 'sub' => false]];
         }
 
         $boldDepth = 0;
         $italicDepth = 0;
+        $vertStack = [];
         $out = [];
         foreach ($tokens as $tok) {
-            if (preg_match('#^<\s*(/?)\s*(i|em|b|strong)\s*>$#iu', $tok, $tm)) {
+            if (preg_match('#^<\s*(/?)\s*(i|em|b|strong|sup|sub)\s*>$#iu', $tok, $tm)) {
                 $isClose = $tm[1] === '/';
                 $tag = strtolower($tm[2]);
                 if ($tag === 'b' || $tag === 'strong') {
                     $boldDepth = $isClose ? max(0, $boldDepth - 1) : ($boldDepth + 1);
-                } else {
+                } elseif ($tag === 'i' || $tag === 'em') {
                     $italicDepth = $isClose ? max(0, $italicDepth - 1) : ($italicDepth + 1);
+                } elseif ($tag === 'sup' || $tag === 'sub') {
+                    if ($isClose) {
+                        for ($vi = count($vertStack) - 1; $vi >= 0; $vi--) {
+                            if ($vertStack[$vi] === $tag) {
+                                array_splice($vertStack, $vi, 1);
+                                break;
+                            }
+                        }
+                    } else {
+                        $vertStack[] = $tag;
+                    }
                 }
                 continue;
             }
@@ -712,11 +747,20 @@ class LatinAutoItalicizer
             }
             $isB = $boldDepth > 0;
             $isI = $italicDepth > 0;
+            $activeVert = !empty($vertStack) ? $vertStack[count($vertStack) - 1] : '';
+            $isSup = ($activeVert === 'sup');
+            $isSub = ($activeVert === 'sub');
             $cnt = count($out);
-            if ($cnt > 0 && $out[$cnt - 1]['bold'] === $isB && $out[$cnt - 1]['italic'] === $isI) {
+            if (
+                $cnt > 0
+                && $out[$cnt - 1]['bold'] === $isB
+                && $out[$cnt - 1]['italic'] === $isI
+                && $out[$cnt - 1]['sup'] === $isSup
+                && $out[$cnt - 1]['sub'] === $isSub
+            ) {
                 $out[$cnt - 1]['text'] .= $tok;
             } else {
-                $out[] = ['text' => $tok, 'bold' => $isB, 'italic' => $isI];
+                $out[] = ['text' => $tok, 'bold' => $isB, 'italic' => $isI, 'sup' => $isSup, 'sub' => $isSub];
             }
         }
 

@@ -39,6 +39,19 @@ let activeRichEditor = null;
 let activeSavedRange = null;
 let toastAutoHideTimer = null;
 
+// Undo/Redo 30-snapshot ring buffer state
+const UNDO_MAX_SNAPSHOTS = 30;
+const UNDO_TYPING_DEBOUNCE_MS = 600;
+let undoHistoryStack = [];
+let undoHistoryIndex = -1;
+let undoTypingDebounceTimer = null;
+let isApplyingUndoRedo = false;
+const undoMediaBlobCache = new Map();
+
+// Find & Replace state
+let findReplaceMatches = [];
+let findCurrentMatchIdx = -1;
+
 // =========================================================================
 // 1. General Utilities, Toast Notification, Theme & Shell Navigation
 // =========================================================================
@@ -305,10 +318,13 @@ function markHistorySavedUi(savedAt = '') {
     updateHistoryStatusUi();
 }
 
-function markArticleHistoryDirty() {
+function markArticleHistoryDirty(skipUndoSchedule = false) {
     if (isPopulatingForm) return;
     const subId = parseInt(articleState && articleState.submission_id ? articleState.submission_id : 0, 10);
     updateStudioStatusIndicators();
+    if (!skipUndoSchedule && !isApplyingUndoRedo) {
+        scheduleDebouncedUndoSnapshot();
+    }
     if (!subId) return;
     hasPendingHistorySave = true;
     updateHistoryStatusUi();
@@ -316,6 +332,186 @@ function markArticleHistoryDirty() {
     autoSaveHistoryTimer = setTimeout(() => {
         saveArticleHistoryNow(false);
     }, 1200);
+}
+
+// --- Undo / Redo Snapshot Engine (Max 30 Snapshots) ---
+
+function hashShortStringJs(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i += Math.max(1, Math.floor(str.length / 128))) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36) + '_' + str.length;
+}
+
+function captureHistorySnapshotJson() {
+    let clone;
+    try {
+        clone = JSON.parse(JSON.stringify(articleState));
+    } catch (_e) {
+        return JSON.stringify(articleState || {});
+    }
+    if (clone && typeof clone === 'object') {
+        delete clone.raw_text_for_ai;
+        delete clone._ai_status;
+        if (clone.sections && typeof clone.sections === 'object') {
+            Object.keys(clone.sections).forEach(k => {
+                const list = clone.sections[k];
+                if (!Array.isArray(list)) return;
+                list.forEach(blk => {
+                    if (!blk || typeof blk !== 'object') return;
+                    delete blk._ui_collapsed;
+                    ['data', 'data2'].forEach(dk => {
+                        const val = blk[dk];
+                        if (typeof val === 'string' && val.length > 4096 && !val.startsWith('@blob:')) {
+                            const key = '@blob:' + hashShortStringJs(val);
+                            if (!undoMediaBlobCache.has(key)) undoMediaBlobCache.set(key, val);
+                            blk[dk] = key;
+                        }
+                    });
+                });
+            });
+        }
+    }
+    return JSON.stringify(clone);
+}
+
+function restoreHistorySnapshotJson(snapJson) {
+    if (!snapJson) return null;
+    const obj = JSON.parse(snapJson);
+    if (obj && obj.sections && typeof obj.sections === 'object') {
+        Object.keys(obj.sections).forEach(k => {
+            const list = obj.sections[k];
+            if (!Array.isArray(list)) return;
+            list.forEach(blk => {
+                if (!blk || typeof blk !== 'object') return;
+                ['data', 'data2'].forEach(dk => {
+                    const val = blk[dk];
+                    if (typeof val === 'string' && val.startsWith('@blob:') && undoMediaBlobCache.has(val)) {
+                        blk[dk] = undoMediaBlobCache.get(val);
+                    }
+                });
+            });
+        });
+    }
+    return obj;
+}
+
+function updateUndoRedoButtonsUi() {
+    const btnUndo = document.getElementById('btnStudioUndo');
+    const btnRedo = document.getElementById('btnStudioRedo');
+    const hasPendingTypedDiff = (undoTypingDebounceTimer !== null && undoHistoryIndex >= 0);
+    const canUndo = undoHistoryIndex > 0 || hasPendingTypedDiff;
+    const canRedo = undoHistoryIndex >= 0 && undoHistoryIndex < undoHistoryStack.length - 1;
+    if (btnUndo) btnUndo.disabled = !canUndo;
+    if (btnRedo) btnRedo.disabled = !canRedo;
+}
+
+function pushSnapshotAtCurrentTip(snapJson) {
+    if (!snapJson) return;
+    if (undoHistoryIndex >= 0 && undoHistoryStack[undoHistoryIndex] === snapJson) {
+        updateUndoRedoButtonsUi();
+        return;
+    }
+    if (undoHistoryIndex < undoHistoryStack.length - 1) {
+        undoHistoryStack.splice(undoHistoryIndex + 1);
+    }
+    undoHistoryStack.push(snapJson);
+    while (undoHistoryStack.length > UNDO_MAX_SNAPSHOTS) {
+        undoHistoryStack.shift();
+    }
+    undoHistoryIndex = undoHistoryStack.length - 1;
+    updateUndoRedoButtonsUi();
+}
+
+function initUndoHistoryBaseline() {
+    if (undoTypingDebounceTimer) {
+        clearTimeout(undoTypingDebounceTimer);
+        undoTypingDebounceTimer = null;
+    }
+    undoHistoryStack = [captureHistorySnapshotJson()];
+    undoHistoryIndex = 0;
+    updateUndoRedoButtonsUi();
+}
+
+function scheduleDebouncedUndoSnapshot() {
+    if (isPopulatingForm || isApplyingUndoRedo) return;
+    if (undoTypingDebounceTimer) clearTimeout(undoTypingDebounceTimer);
+    updateUndoRedoButtonsUi();
+    undoTypingDebounceTimer = setTimeout(() => {
+        undoTypingDebounceTimer = null;
+        if (!isPopulatingForm && !isApplyingUndoRedo) {
+            pushSnapshotAtCurrentTip(captureHistorySnapshotJson());
+        }
+    }, UNDO_TYPING_DEBOUNCE_MS);
+}
+
+function capturePreActionUndoState() {
+    if (isPopulatingForm || isApplyingUndoRedo) return;
+    if (undoTypingDebounceTimer) {
+        clearTimeout(undoTypingDebounceTimer);
+        undoTypingDebounceTimer = null;
+    }
+    pushSnapshotAtCurrentTip(captureHistorySnapshotJson());
+}
+
+function commitCurrentUndoSnapshot() {
+    if (isPopulatingForm || isApplyingUndoRedo) return;
+    if (undoTypingDebounceTimer) {
+        clearTimeout(undoTypingDebounceTimer);
+        undoTypingDebounceTimer = null;
+    }
+    pushSnapshotAtCurrentTip(captureHistorySnapshotJson());
+}
+
+function applyHistoryStackIndex(targetIdx, toastLabel) {
+    if (targetIdx < 0 || targetIdx >= undoHistoryStack.length) return;
+    isApplyingUndoRedo = true;
+    try {
+        const restored = restoreHistorySnapshotJson(undoHistoryStack[targetIdx]);
+        if (!restored) return;
+        undoHistoryIndex = targetIdx;
+        articleState = restored;
+        populateFormFromState();
+        markArticleHistoryDirty(true);
+        const findBar = document.getElementById('studioFindReplaceBar');
+        if (findBar && findBar.classList.contains('is-open')) refreshFindMatches(false);
+        showToast(toastLabel, 'info');
+    } finally {
+        isApplyingUndoRedo = false;
+        updateUndoRedoButtonsUi();
+    }
+}
+
+function performUndo() {
+    if (undoTypingDebounceTimer) {
+        clearTimeout(undoTypingDebounceTimer);
+        undoTypingDebounceTimer = null;
+        const curSnap = captureHistorySnapshotJson();
+        if (undoHistoryIndex >= 0 && curSnap !== undoHistoryStack[undoHistoryIndex]) {
+            pushSnapshotAtCurrentTip(curSnap);
+        }
+    }
+    if (undoHistoryIndex <= 0) {
+        showToast('Tidak ada perubahan lagi untuk di-Undo.', 'info');
+        updateUndoRedoButtonsUi();
+        return;
+    }
+    applyHistoryStackIndex(undoHistoryIndex - 1, `↶ Undo (${undoHistoryIndex}/${undoHistoryStack.length - 1})`);
+}
+
+function performRedo() {
+    if (undoTypingDebounceTimer) {
+        clearTimeout(undoTypingDebounceTimer);
+        undoTypingDebounceTimer = null;
+    }
+    if (undoHistoryIndex < 0 || undoHistoryIndex >= undoHistoryStack.length - 1) {
+        showToast('Sudah di versi terbaru.', 'info');
+        updateUndoRedoButtonsUi();
+        return;
+    }
+    applyHistoryStackIndex(undoHistoryIndex + 1, `↷ Redo (${undoHistoryIndex + 1}/${undoHistoryStack.length - 1})`);
 }
 
 async function saveArticleHistoryNow(manual = false) {
@@ -369,6 +565,7 @@ async function resetArticleToFreshOjsDocx() {
             }
             articleState = data.article;
             populateFormFromState();
+            initUndoHistoryBaseline();
             showToast('🔄 ' + (data.message || 'Isian dimuat ulang dari OJS & DOCX.'), 'success');
             closeSourceSwitcherModal();
         } else {
@@ -576,6 +773,7 @@ function toggleOptionalImradSections() {
 }
 
 function mergePembahasanIntoHasilPembahasan() {
+    capturePreActionUndoState();
     if (!articleState.sections) articleState.sections = {};
     if (!Array.isArray(articleState.sections.hasil)) articleState.sections.hasil = [];
     const pemb = articleState.sections.pembahasan || [];
@@ -585,11 +783,13 @@ function mergePembahasanIntoHasilPembahasan() {
         moved++;
     }
     renderBodySectionsEditor({ sec: 'hasil', idx: Math.max(0, articleState.sections.hasil.length - 1) });
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
     showToast(`📥 ${moved} blok PEMBAHASAN digabung ke HASIL DAN PEMBAHASAN.`, 'success');
 }
 
 function mergeImradSectionsIntoDirectBody() {
+    capturePreActionUndoState();
     if (!articleState.sections) articleState.sections = {};
     if (!Array.isArray(articleState.sections.badan_artikel)) articleState.sections.badan_artikel = [];
     const imradKeys = ['pendahuluan', 'metode', 'hasil', 'pembahasan', 'kesimpulan_saran'];
@@ -602,7 +802,8 @@ function mergeImradSectionsIntoDirectBody() {
         }
     });
     renderBodySectionsEditor({ sec: 'badan_artikel', idx: Math.max(0, articleState.sections.badan_artikel.length - 1) });
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
     showToast(`📥 ${moved} blok IMRaD digabungkan ke Badan Artikel Langsung.`, 'success');
 }
 
@@ -1079,11 +1280,13 @@ function renderAuthorsEditor() {
 function moveAuthorRow(idx, delta) {
     const target = idx + delta;
     if (target < 0 || target >= articleState.authors.length) return;
+    capturePreActionUndoState();
     const tmp = articleState.authors[idx];
     articleState.authors[idx] = articleState.authors[target];
     articleState.authors[target] = tmp;
     renderAuthorsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function updateAuthor(idx, key, val) {
@@ -1099,17 +1302,21 @@ function updateAuthor(idx, key, val) {
 }
 
 function addAuthorRow() {
+    capturePreActionUndoState();
     const defaultAff = (articleState.authors[0] && articleState.authors[0].affiliation) ? articleState.authors[0].affiliation : '';
     articleState.authors.push({ name: '', affiliation: defaultAff, email: '', is_corresponding: false });
     renderAuthorsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function removeAuthorRow(idx) {
     if (articleState.authors.length <= 1) return;
+    capturePreActionUndoState();
     articleState.authors.splice(idx, 1);
     renderAuthorsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function updateAffDeduplicationPreview() {
@@ -1131,34 +1338,45 @@ function updateAffDeduplicationPreview() {
 }
 
 // =========================================================================
-// 5. Bidirectional Sanitized Rich-Text Conversion (<b> / <i>) & Paste Guard
+// 5. Bidirectional Sanitized Rich-Text Conversion (<b>/<i>/<sup>/<sub>) & Paste Guard
 // =========================================================================
 
 function splitInlineStyleSegmentsJs(str) {
     if (typeof str !== 'string' || str === '') return [];
-    const tokens = str.split(/(<\s*\/?\s*(?:i|em|b|strong)\s*>)/gi).filter(Boolean);
+    const tokens = str.split(/(<\s*\/?\s*(?:i|em|b|strong|sup|sub)\s*>)/gi).filter(Boolean);
     let boldDepth = 0;
     let italicDepth = 0;
+    const vertStack = [];
     const out = [];
     for (const tok of tokens) {
-        const m = tok.match(/^<\s*(\/?)\s*(i|em|b|strong)\s*>$/i);
+        const m = tok.match(/^<\s*(\/?)\s*(i|em|b|strong|sup|sub)\s*>$/i);
         if (m) {
             const isClose = m[1] === '/';
             const tag = m[2].toLowerCase();
             if (tag === 'b' || tag === 'strong') {
                 boldDepth = isClose ? Math.max(0, boldDepth - 1) : boldDepth + 1;
-            } else {
+            } else if (tag === 'i' || tag === 'em') {
                 italicDepth = isClose ? Math.max(0, italicDepth - 1) : italicDepth + 1;
+            } else if (tag === 'sup' || tag === 'sub') {
+                if (isClose) {
+                    const pos = vertStack.lastIndexOf(tag);
+                    if (pos !== -1) vertStack.splice(pos, 1);
+                } else {
+                    vertStack.push(tag);
+                }
             }
             continue;
         }
         const b = boldDepth > 0;
         const i = italicDepth > 0;
+        const activeVert = vertStack.length > 0 ? vertStack[vertStack.length - 1] : '';
+        const sup = activeVert === 'sup';
+        const sub = activeVert === 'sub';
         const last = out.length > 0 ? out[out.length - 1] : null;
-        if (last && last.bold === b && last.italic === i) {
+        if (last && last.bold === b && last.italic === i && last.sup === sup && last.sub === sub) {
             last.text += tok;
         } else {
-            out.push({ text: tok, bold: b, italic: i });
+            out.push({ text: tok, bold: b, italic: i, sup, sub });
         }
     }
     return out;
@@ -1168,6 +1386,8 @@ function stateTextToEditorHtml(str) {
     if (typeof str !== 'string' || str === '') return '';
     return splitInlineStyleSegmentsJs(str).map(seg => {
         let html = escapeHtml(seg.text).replace(/\r?\n/g, '<br>');
+        if (seg.sub) html = '<sub>' + html + '</sub>';
+        else if (seg.sup) html = '<sup>' + html + '</sup>';
         if (seg.italic) html = '<i>' + html + '</i>';
         if (seg.bold) html = '<b>' + html + '</b>';
         return html;
@@ -1179,7 +1399,7 @@ function editorHtmlToStateText(rootEl, singleLine = false) {
 
     const BLOCK_TAGS = new Set(['div', 'p', 'li', 'blockquote', 'section', 'article', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 
-    function serializeNode(node, activeBold, activeItalic) {
+    function serializeNode(node, activeBold, activeItalic, activeVert) {
         if (node.nodeType === Node.TEXT_NODE) {
             return (node.nodeValue || '').replace(/\u00A0/g, ' ');
         }
@@ -1201,17 +1421,22 @@ function editorHtmlToStateText(rootEl, singleLine = false) {
         const styleAttr = (node.getAttribute('style') || '').toLowerCase();
         const fw = (node.style && node.style.fontWeight ? String(node.style.fontWeight).toLowerCase() : '');
         const fs = (node.style && node.style.fontStyle ? String(node.style.fontStyle).toLowerCase() : '');
+        const va = (node.style && node.style.verticalAlign ? String(node.style.verticalAlign).toLowerCase() : '');
         const isBoldNode = tag === 'b' || tag === 'strong' || /(?:bold|[6-9]00)/.test(fw) || /font-weight\s*:\s*(?:bold|[6-9]00)/.test(styleAttr);
         const isItalicNode = tag === 'i' || tag === 'em' || fs === 'italic' || /font-style\s*:\s*italic/.test(styleAttr);
+        const isSupNode = tag === 'sup' || va === 'super' || /vertical-align\s*:\s*super/.test(styleAttr);
+        const isSubNode = tag === 'sub' || va === 'sub' || /vertical-align\s*:\s*sub/.test(styleAttr);
 
         const nextB = activeBold || isBoldNode;
         const nextI = activeItalic || isItalicNode;
+        const nodeVert = isSubNode ? 'sub' : (isSupNode ? 'sup' : '');
+        const nextVert = nodeVert || activeVert;
 
         let inner = '';
         const children = Array.from(node.childNodes);
         children.forEach((child, idx) => {
             const isBlk = child.nodeType === Node.ELEMENT_NODE && BLOCK_TAGS.has(child.tagName.toLowerCase());
-            const chunk = serializeNode(child, nextB, nextI);
+            const chunk = serializeNode(child, nextB, nextI, nextVert);
             if (isBlk && idx > 0 && inner !== '' && !inner.endsWith('\n')) {
                 inner += '\n';
             }
@@ -1224,6 +1449,9 @@ function editorHtmlToStateText(rootEl, singleLine = false) {
         if (inner === '') return '';
 
         let out = inner;
+        if (nodeVert && nodeVert !== activeVert) {
+            out = nodeVert === 'sub' ? `<sub>${out}</sub>` : `<sup>${out}</sup>`;
+        }
         if (isItalicNode && !activeItalic) out = `<i>${out}</i>`;
         if (isBoldNode && !activeBold) out = `<b>${out}</b>`;
         return out;
@@ -1236,14 +1464,15 @@ function editorHtmlToStateText(rootEl, singleLine = false) {
         if (isBlk && idx > 0 && raw !== '' && !raw.endsWith('\n')) {
             raw += '\n';
         }
-        raw += serializeNode(ch, false, false);
+        raw += serializeNode(ch, false, false, '');
     });
 
     raw = raw
         .replace(/<\/b>(\s*)<b>/g, '$1')
         .replace(/<\/i>(\s*)<i>/g, '$1')
-        .replace(/<b>\s*<\/b>/g, '')
-        .replace(/<i>\s*<\/i>/g, '');
+        .replace(/<\/sup><sup>/g, '')
+        .replace(/<\/sub><sub>/g, '')
+        .replace(/<(b|i|sup|sub)>\s*<\/\1>/g, '');
 
     if (singleLine) {
         return normalizeParagraphSpacingJs(raw);
@@ -1312,18 +1541,34 @@ function handleRichEditorPaste(ev) {
     syncRichEditorStateFromDom(editorEl);
 }
 
-function syncRichEditorStateFromDom(editorEl) {
+function syncRichEditorStateFromDom(editorEl, skipUndoSchedule = false) {
     if (!editorEl) return;
     const secKey = editorEl.dataset.secKey;
     const bIdx = parseInt(editorEl.dataset.bIdx || '-1', 10);
     if (!secKey || bIdx < 0 || !articleState.sections[secKey] || !articleState.sections[secKey][bIdx]) return;
+    const blk = articleState.sections[secKey][bIdx];
     const isSingle = editorEl.dataset.singleLine === '1';
-    articleState.sections[secKey][bIdx].text = editorHtmlToStateText(editorEl, isSingle);
-    markArticleHistoryDirty();
+    const val = editorHtmlToStateText(editorEl, isSingle);
+    const richTarget = editorEl.dataset.richTarget || '';
+
+    if (richTarget === 'caption') {
+        blk.caption = val;
+    } else if (richTarget === 'footnote') {
+        blk.footnote = val;
+    } else if (richTarget === 'table-cell') {
+        const rIdx = parseInt(editorEl.dataset.rowIdx || '-1', 10);
+        const cIdx = parseInt(editorEl.dataset.colIdx || '-1', 10);
+        if (blk.rows && blk.rows[rIdx] && blk.rows[rIdx][cIdx]) {
+            blk.rows[rIdx][cIdx].text = val;
+        }
+    } else {
+        blk.text = val;
+    }
+    markArticleHistoryDirty(skipUndoSchedule);
 }
 
 // =========================================================================
-// 6. Floating Popover & Keyboard Shortcuts (Bold / Italic / Clear / Split / Merge)
+// 6. Floating Popover & Keyboard Shortcuts (Bold / Italic / Sup / Sub / Clear / Split / Merge)
 // =========================================================================
 
 function hideTextFormatPopover() {
@@ -1335,15 +1580,23 @@ function updatePopoverButtonHighlights() {
     const btnB = document.getElementById('fmtBtnBold');
     const btnI = document.getElementById('fmtBtnItalic');
     const btnBI = document.getElementById('fmtBtnBoldItalic');
+    const btnSup = document.getElementById('fmtBtnSup');
+    const btnSub = document.getElementById('fmtBtnSub');
     let isB = false;
     let isI = false;
+    let isSup = false;
+    let isSub = false;
     try {
         isB = document.queryCommandState('bold');
         isI = document.queryCommandState('italic');
+        isSup = document.queryCommandState('superscript');
+        isSub = document.queryCommandState('subscript');
     } catch (_e) {}
     if (btnB) btnB.classList.toggle('is-active', isB && !isI);
     if (btnI) btnI.classList.toggle('is-active', isI && !isB);
     if (btnBI) btnBI.classList.toggle('is-active', isB && isI);
+    if (btnSup) btnSup.classList.toggle('is-active', isSup);
+    if (btnSub) btnSub.classList.toggle('is-active', isSub);
 }
 
 function captureCurrentRichSelection() {
@@ -1395,10 +1648,11 @@ function applySelectionTypography(mode) {
         if (cap) targetEditor = cap.editor;
     }
     if (!targetEditor) {
-        showToast('Sorot kata atau kalimat di dalam blok paragraf terlebih dahulu.', 'info');
+        showToast('Sorot kata atau teks di dalam blok, caption, sel tabel, atau catatan kaki terlebih dahulu.', 'info');
         return;
     }
 
+    capturePreActionUndoState();
     targetEditor.focus();
     if (activeSavedRange && sel) {
         sel.removeAllRanges();
@@ -1419,15 +1673,24 @@ function applySelectionTypography(mode) {
             if (!isB) document.execCommand('bold', false, null);
             if (!isI) document.execCommand('italic', false, null);
         }
+    } else if (mode === 'superscript') {
+        if (document.queryCommandState('subscript')) document.execCommand('subscript', false, null);
+        document.execCommand('superscript', false, null);
+    } else if (mode === 'subscript') {
+        if (document.queryCommandState('superscript')) document.execCommand('superscript', false, null);
+        document.execCommand('subscript', false, null);
     } else if (mode === 'clear') {
         document.execCommand('removeFormat', false, null);
         if (document.queryCommandState('bold')) document.execCommand('bold', false, null);
         if (document.queryCommandState('italic')) document.execCommand('italic', false, null);
+        if (document.queryCommandState('superscript')) document.execCommand('superscript', false, null);
+        if (document.queryCommandState('subscript')) document.execCommand('subscript', false, null);
     }
 
     captureCurrentRichSelection();
     updatePopoverButtonHighlights();
-    syncRichEditorStateFromDom(targetEditor);
+    syncRichEditorStateFromDom(targetEditor, true);
+    commitCurrentUndoSnapshot();
 }
 
 function setCaretOffsetInRichEditor(editorEl, targetOffset) {
@@ -1503,6 +1766,8 @@ function splitParagraphAtCaret(editorEl) {
     if (!sel || sel.rangeCount === 0) return;
     const curRange = sel.getRangeAt(0);
 
+    capturePreActionUndoState();
+
     const beforeRange = document.createRange();
     beforeRange.setStart(editorEl, 0);
     beforeRange.setEnd(curRange.startContainer, curRange.startOffset);
@@ -1522,7 +1787,8 @@ function splitParagraphAtCaret(editorEl) {
     blocks.splice(bIdx + 1, 0, { type: 'paragraph', text: newAfterText });
     hideTextFormatPopover();
     renderBodySectionsEditor({ sec: secKey, idx: bIdx + 1, focusCaretOffset: 0 });
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function mergeParagraphUp(secKey, bIdx) {
@@ -1531,6 +1797,8 @@ function mergeParagraphUp(secKey, bIdx) {
     const prev = blocks[bIdx - 1];
     const cur = blocks[bIdx];
     if (!prev || !cur || prev.type !== 'paragraph') return;
+
+    capturePreActionUndoState();
 
     const prevPlainLen = (() => {
         const tmp = document.createElement('div');
@@ -1547,7 +1815,8 @@ function mergeParagraphUp(secKey, bIdx) {
     blocks.splice(bIdx, 1);
     hideTextFormatPopover();
     renderBodySectionsEditor({ sec: secKey, idx: bIdx - 1, focusCaretOffset: joinOffset });
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function handleRichEditorKeydown(ev) {
@@ -1556,9 +1825,11 @@ function handleRichEditorKeydown(ev) {
     const secKey = editorEl.dataset.secKey;
     const bIdx = parseInt(editorEl.dataset.bIdx || '-1', 10);
     const isSingle = editorEl.dataset.singleLine === '1';
+    const richTarget = editorEl.dataset.richTarget || '';
 
     if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
         const k = String(ev.key || '').toLowerCase();
+        const code = String(ev.code || '');
         if (k === 'b') {
             ev.preventDefault();
             captureCurrentRichSelection();
@@ -1571,6 +1842,18 @@ function handleRichEditorKeydown(ev) {
             applySelectionTypography('italic');
             return;
         }
+        if (k === '.' || code === 'Period') {
+            ev.preventDefault();
+            captureCurrentRichSelection();
+            applySelectionTypography('superscript');
+            return;
+        }
+        if (k === ',' || code === 'Comma') {
+            ev.preventDefault();
+            captureCurrentRichSelection();
+            applySelectionTypography('subscript');
+            return;
+        }
         if (k === '\\') {
             ev.preventDefault();
             captureCurrentRichSelection();
@@ -1579,9 +1862,18 @@ function handleRichEditorKeydown(ev) {
         }
     }
 
+    if (richTarget === 'table-cell') {
+        return;
+    }
+
     if (ev.key === 'Enter' && !ev.shiftKey) {
+        if (richTarget === 'footnote') {
+            return;
+        }
         ev.preventDefault();
-        if (isSingle) {
+        if (richTarget === 'caption') {
+            editorEl.blur();
+        } else if (isSingle) {
             insertSectionBlockAfter(secKey, bIdx, 'paragraph');
         } else {
             splitParagraphAtCaret(editorEl);
@@ -1589,7 +1881,7 @@ function handleRichEditorKeydown(ev) {
         return;
     }
 
-    if (ev.key === 'Backspace' && !isSingle && bIdx > 0 && isCaretAtStartOfRichEditor(editorEl)) {
+    if (!richTarget && ev.key === 'Backspace' && !isSingle && bIdx > 0 && isCaretAtStartOfRichEditor(editorEl)) {
         const blocks = articleState.sections[secKey] || [];
         if (blocks[bIdx - 1] && blocks[bIdx - 1].type === 'paragraph') {
             ev.preventDefault();
@@ -1742,19 +2034,23 @@ function createEmptyBlockTemplate(type) {
 }
 
 function addSectionBlock(secKey, type) {
+    capturePreActionUndoState();
     if (!articleState.sections[secKey]) articleState.sections[secKey] = [];
     articleState.sections[secKey].push(createEmptyBlockTemplate(type));
     const idx = articleState.sections[secKey].length - 1;
     renderBodySectionsEditor({ sec: secKey, idx, focusCaretOffset: (type === 'paragraph' || type === 'subheading' || type === 'subheading_l3') ? 0 : null });
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function insertSectionBlockAfter(secKey, bIdx, type) {
+    capturePreActionUndoState();
     if (!articleState.sections[secKey]) articleState.sections[secKey] = [];
     const insertAt = Math.min(articleState.sections[secKey].length, Math.max(0, bIdx + 1));
     articleState.sections[secKey].splice(insertAt, 0, createEmptyBlockTemplate(type));
     renderBodySectionsEditor({ sec: secKey, idx: insertAt, focusCaretOffset: (type === 'paragraph' || type === 'subheading' || type === 'subheading_l3') ? 0 : null });
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function toggleBlockCollapsed(secKey, bIdx) {
@@ -1910,13 +2206,13 @@ function renderBodySectionsEditor(flashTarget = null) {
                     <div class="block-collapsed-summary">${escapeHtml(blk.caption || 'Tabel')} · ${rowCount} baris</div>
                     <div class="block-collapsible-body">
                         <div class="field-group" style="margin-bottom:8px;">
-                            <label>Judul Tabel (Caption)</label>
-                            <input type="text" value="${escapeHtml(blk.caption || '')}" oninput="articleState.sections['${secKey}'][${bIdx}].caption = this.value" onblur="this.value = normalizeParagraphSpacingJs(this.value); articleState.sections['${secKey}'][${bIdx}].caption = this.value;">
+                            <label>Judul Tabel (Caption — dukung B/I/Sup/Sub)</label>
+                            <div class="kisi-rich-editor kisi-rich-caption" contenteditable="true" data-rich-editor="1" data-rich-target="caption" data-sec-key="${secKey}" data-b-idx="${bIdx}" data-single-line="1" data-placeholder="Tabel 1. ...">${stateTextToEditorHtml(blk.caption || '')}</div>
                         </div>
                         ${renderTablePreviewHtml(secKey, bIdx, blk)}
                         <div class="field-group" style="margin-top:8px;margin-bottom:0;">
-                            <label>Catatan Kaki Tabel (Footnote)</label>
-                            <textarea rows="2" placeholder="Keterangan: n, frekuensi; χ², Chi-square..." oninput="articleState.sections['${secKey}'][${bIdx}].footnote = this.value" onblur="this.value = normalizeParagraphSpacingJs(this.value); articleState.sections['${secKey}'][${bIdx}].footnote = this.value;">${escapeHtml(blk.footnote || '')}</textarea>
+                            <label>Catatan Kaki Tabel (Footnote — dukung B/I/Sup/Sub)</label>
+                            <div class="kisi-rich-editor kisi-rich-footnote" contenteditable="true" data-rich-editor="1" data-rich-target="footnote" data-sec-key="${secKey}" data-b-idx="${bIdx}" data-single-line="0" data-placeholder="Keterangan: n, frekuensi; χ², Chi-square...">${stateTextToEditorHtml(blk.footnote || '')}</div>
                         </div>
                     </div>
                     ${buildInsertBelowHtml(secKey, bIdx)}
@@ -1957,8 +2253,8 @@ function renderBodySectionsEditor(flashTarget = null) {
                         </div>
                         <div class="row-2">
                             <div class="field-group" style="margin-bottom:0;">
-                                <label>Judul Gambar (Caption — dukung <i>&lt;i&gt;</i>)</label>
-                                <input type="text" value="${escapeHtml(blk.caption || '')}" placeholder="Gambar 1. ..." oninput="articleState.sections['${secKey}'][${bIdx}].caption = this.value">
+                                <label>Judul Gambar (Caption — dukung B/I/Sup/Sub)</label>
+                                <div class="kisi-rich-editor kisi-rich-caption" contenteditable="true" data-rich-editor="1" data-rich-target="caption" data-sec-key="${secKey}" data-b-idx="${bIdx}" data-single-line="1" data-placeholder="Gambar 1. ...">${stateTextToEditorHtml(blk.caption || '')}</div>
                             </div>
                             <div class="field-group" style="margin-bottom:0;">
                                 <label>Alt Text Gambar 1</label>
@@ -1973,24 +2269,33 @@ function renderBodySectionsEditor(flashTarget = null) {
                 const editorCls = isSub
                     ? ('kisi-rich-editor kisi-rich-subheading' + (blk.type === 'subheading_l3' ? ' is-level-3' : ''))
                     : 'kisi-rich-editor';
-                const ph = isSub ? 'Ketik sub-judul...' : 'Ketik isi paragraf... (Ctrl+B Tebal, Ctrl+I Miring, Enter pecah paragraf)';
+                const ph = isSub ? 'Ketik sub-judul...' : 'Ketik isi paragraf... (Ctrl+B Tebal, Ctrl+I Miring, Ctrl+. Sup, Ctrl+, Sub, Enter pecah paragraf)';
                 item.innerHTML = blockHeaderHtml
                     + `<div class="${editorCls}" contenteditable="true" data-rich-editor="1" data-sec-key="${secKey}" data-b-idx="${bIdx}" data-single-line="${isSub ? '1' : '0'}" data-placeholder="${escapeAttr(ph)}">${stateTextToEditorHtml(blk.text || '')}</div>`
                     + buildInsertBelowHtml(secKey, bIdx);
-
-                const ed = item.querySelector('[data-rich-editor="1"]');
-                if (ed) {
-                    ed.addEventListener('input', () => syncRichEditorStateFromDom(ed));
-                    ed.addEventListener('paste', handleRichEditorPaste);
-                    ed.addEventListener('keydown', handleRichEditorKeydown);
-                    ed.addEventListener('blur', () => {
-                        const normalized = normalizeEditableBlockDomSpaces(ed, isSub);
-                        if (articleState.sections[secKey] && articleState.sections[secKey][bIdx]) {
-                            articleState.sections[secKey][bIdx].text = normalized;
-                        }
-                    });
-                }
             }
+
+            item.querySelectorAll('[data-rich-editor="1"]').forEach(ed => {
+                ed.addEventListener('input', () => syncRichEditorStateFromDom(ed));
+                ed.addEventListener('paste', handleRichEditorPaste);
+                ed.addEventListener('keydown', handleRichEditorKeydown);
+                ed.addEventListener('blur', () => {
+                    const isSingle = ed.dataset.singleLine === '1';
+                    const normalized = normalizeEditableBlockDomSpaces(ed, isSingle);
+                    const rt = ed.dataset.richTarget || '';
+                    const curBlk = articleState.sections[secKey] && articleState.sections[secKey][bIdx];
+                    if (!curBlk) return;
+                    if (rt === 'caption') curBlk.caption = normalized;
+                    else if (rt === 'footnote') curBlk.footnote = normalized;
+                    else if (rt === 'table-cell') {
+                        const rI = parseInt(ed.dataset.rowIdx || '-1', 10);
+                        const cI = parseInt(ed.dataset.colIdx || '-1', 10);
+                        if (curBlk.rows && curBlk.rows[rI] && curBlk.rows[rI][cI]) curBlk.rows[rI][cI].text = normalized;
+                    } else {
+                        curBlk.text = normalized;
+                    }
+                });
+            });
 
             item.addEventListener('dragstart', ev => {
                 dragBlockState = { srcSec: secKey, srcIdx: bIdx };
@@ -2054,19 +2359,22 @@ function armBlockDrag(handleEl) {
 
 function performBlockRelocation(srcSec, srcIdx, targetSec, rawTargetIdx) {
     if (!articleState.sections[srcSec] || srcIdx < 0 || srcIdx >= articleState.sections[srcSec].length) return;
+    capturePreActionUndoState();
     const [moved] = articleState.sections[srcSec].splice(srcIdx, 1);
     let targetIdx = Math.max(0, Math.min(rawTargetIdx, articleState.sections[targetSec].length));
     if (srcSec === targetSec && srcIdx < rawTargetIdx) targetIdx = Math.max(0, rawTargetIdx - 1);
     articleState.sections[targetSec].splice(targetIdx, 0, moved);
     dragBlockState = { srcSec: null, srcIdx: null };
     renderBodySectionsEditor({ sec: targetSec, idx: targetIdx });
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function moveBlockVertical(secKey, bIdx, delta) {
     const blocks = articleState.sections[secKey] || [];
     const activeKeys = getActiveSectionKeys();
     const secPos = activeKeys.indexOf(secKey);
+    capturePreActionUndoState();
     let changed = false;
 
     if (delta < 0) {
@@ -2096,30 +2404,39 @@ function moveBlockVertical(secKey, bIdx, delta) {
             changed = true;
         }
     }
-    if (changed) markArticleHistoryDirty();
+    if (changed) {
+        commitCurrentUndoSnapshot();
+        markArticleHistoryDirty(true);
+    }
 }
 
 function moveBlockToSection(srcSec, bIdx, targetSec) {
     if (srcSec === targetSec) return;
+    capturePreActionUndoState();
     const [moved] = articleState.sections[srcSec].splice(bIdx, 1);
     articleState.sections[targetSec].push(moved);
     renderBodySectionsEditor({ sec: targetSec, idx: articleState.sections[targetSec].length - 1 });
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
     showToast('Blok dipindahkan ke bab ' + getMoveOptionSectionLabel(targetSec), 'success');
 }
 
 function changeBlockLevel(secKey, bIdx, newType) {
     const blk = articleState.sections[secKey][bIdx];
     if (!blk || blk.type === 'table' || blk.type === 'image') return;
+    capturePreActionUndoState();
     blk.type = newType;
     renderBodySectionsEditor({ sec: secKey, idx: bIdx });
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function removeSectionBlock(secKey, bIdx) {
+    capturePreActionUndoState();
     articleState.sections[secKey].splice(bIdx, 1);
     renderBodySectionsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function countAllTables() {
@@ -2206,10 +2523,11 @@ function renderTablePreviewHtml(secKey, bIdx, blk) {
             const cellAlign = c.align || aligns[logicalCol] || (logicalCol === 0 ? 'left' : 'center');
             const isBold = isHdr || rowType === 'group' || rowType === 'total';
             html += `<${tag}${cs}${rs} style="text-align:${cellAlign};">
-                <input type="text" data-grid-cell="1" data-grid-row="${rIdx}" data-grid-col="${logicalCol}"
-                    style="text-align:${cellAlign};width:100%;font-weight:${isBold ? '700' : '400'};"
-                    value="${escapeHtml(c.text || '')}"
-                    oninput="articleState.sections['${secKey}'][${bIdx}].rows[${rIdx}][${cIdx}].text = this.value">
+                <div class="kisi-rich-cell" contenteditable="true"
+                    data-rich-editor="1" data-rich-target="table-cell" data-single-line="1"
+                    data-sec-key="${secKey}" data-b-idx="${bIdx}" data-row-idx="${rIdx}" data-col-idx="${cIdx}"
+                    data-grid-cell="1" data-grid-row="${rIdx}" data-grid-col="${logicalCol}"
+                    style="text-align:${cellAlign};font-weight:${isBold ? '700' : '400'};">${stateTextToEditorHtml(c.text || '')}</div>
             </${tag}>`;
             logicalCol += Math.max(1, parseInt(c.colspan || 1, 10));
         });
@@ -2235,21 +2553,34 @@ function renderTablePreviewHtml(secKey, bIdx, blk) {
     return html;
 }
 
+function selectAllEditableContents(el) {
+    if (!el) return;
+    el.focus();
+    try {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(range);
+        }
+    } catch (_e) {}
+}
+
 function handleTableGridKeydown(ev) {
-    const inp = ev.target && ev.target.closest ? ev.target.closest('input[data-grid-cell="1"]') : null;
+    const inp = ev.target && ev.target.closest ? ev.target.closest('[data-grid-cell="1"]') : null;
     if (!inp) return;
     const tbl = inp.closest('table[data-table-grid="1"]');
     if (!tbl) return;
 
     if (ev.key === 'Tab') {
-        const allCells = Array.from(tbl.querySelectorAll('input[data-grid-cell="1"]'));
+        const allCells = Array.from(tbl.querySelectorAll('[data-grid-cell="1"]'));
         const curIdx = allCells.indexOf(inp);
         if (curIdx === -1) return;
         const nextIdx = curIdx + (ev.shiftKey ? -1 : 1);
         if (nextIdx >= 0 && nextIdx < allCells.length) {
             ev.preventDefault();
-            allCells[nextIdx].focus();
-            allCells[nextIdx].select();
+            selectAllEditableContents(allCells[nextIdx]);
         }
         return;
     }
@@ -2258,7 +2589,7 @@ function handleTableGridKeydown(ev) {
         ev.preventDefault();
         const curRow = parseInt(inp.dataset.gridRow || '0', 10);
         const curCol = parseInt(inp.dataset.gridCol || '0', 10);
-        const nextRowInputs = Array.from(tbl.querySelectorAll(`input[data-grid-cell="1"][data-grid-row="${curRow + 1}"]`));
+        const nextRowInputs = Array.from(tbl.querySelectorAll(`[data-grid-cell="1"][data-grid-row="${curRow + 1}"]`));
         if (nextRowInputs.length === 0) return;
         let best = nextRowInputs[0];
         let bestDist = Infinity;
@@ -2268,13 +2599,13 @@ function handleTableGridKeydown(ev) {
             if (dist < bestDist) { bestDist = dist; best = cand; }
         });
         if (best) {
-            best.focus();
-            best.select();
+            selectAllEditableContents(best);
         }
     }
 }
 
 function setTableColAlign(secKey, bIdx, colIdx, align) {
+    capturePreActionUndoState();
     const blk = articleState.sections[secKey][bIdx];
     if (!blk.col_alignments) blk.col_alignments = [];
     blk.col_alignments[colIdx] = align;
@@ -2286,13 +2617,15 @@ function setTableColAlign(secKey, bIdx, colIdx, align) {
         });
     });
     renderBodySectionsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function setTableRowType(secKey, bIdx, rIdx, rowType) {
     const blk = articleState.sections[secKey][bIdx];
     const row = blk.rows[rIdx];
     if (!row) return;
+    capturePreActionUndoState();
     if (rowType === 'group' && row.length > 1) {
         const hasOtherText = row.slice(1).some(c => (c.text || '').trim() !== '');
         if (!hasOtherText) {
@@ -2300,25 +2633,30 @@ function setTableRowType(secKey, bIdx, rIdx, rowType) {
             row.forEach(c => { totalCols += Math.max(1, parseInt(c.colspan || 1, 10)); });
             blk.rows[rIdx] = [{ text: row[0].text || 'Variabel', colspan: totalCols, rowspan: 1, vmerge: '', header: false, align: 'left', row_type: 'group' }];
             renderBodySectionsEditor();
-            markArticleHistoryDirty();
+            commitCurrentUndoSnapshot();
+            markArticleHistoryDirty(true);
             return;
         }
     }
     row.forEach(c => { c.row_type = rowType; c.header = (rowType === 'header'); });
     renderBodySectionsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function moveTableRow(secKey, bIdx, rIdx, delta) {
     const rows = articleState.sections[secKey][bIdx].rows;
     const target = rIdx + delta;
     if (target < 0 || target >= rows.length) return;
+    capturePreActionUndoState();
     [rows[rIdx], rows[target]] = [rows[target], rows[rIdx]];
     renderBodySectionsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function addTableRow(secKey, bIdx, rowType) {
+    capturePreActionUndoState();
     const rows = articleState.sections[secKey][bIdx].rows || [];
     let colCount = 3;
     if (rows.length > 0) {
@@ -2339,18 +2677,22 @@ function addTableRow(secKey, bIdx, rowType) {
         rows.push(newRow);
     }
     renderBodySectionsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function removeTableRow(secKey, bIdx, rIdx) {
     const rows = articleState.sections[secKey][bIdx].rows;
     if (rows.length <= 1) return;
+    capturePreActionUndoState();
     rows.splice(rIdx, 1);
     renderBodySectionsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function addTableColumn(secKey, bIdx) {
+    capturePreActionUndoState();
     const blk = articleState.sections[secKey][bIdx];
     (blk.rows || []).forEach((r, rIdx) => {
         const rt = (r[0] && r[0].row_type) ? r[0].row_type : (rIdx === 0 ? 'header' : 'data');
@@ -2358,21 +2700,25 @@ function addTableColumn(secKey, bIdx) {
         else r.push({ text: rIdx === 0 ? 'Kolom Baru' : '', colspan: 1, rowspan: 1, vmerge: '', header: (rt === 'header'), align: 'center', row_type: rt });
     });
     renderBodySectionsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 function removeLastTableColumn(secKey, bIdx) {
+    capturePreActionUndoState();
     const blk = articleState.sections[secKey][bIdx];
     (blk.rows || []).forEach(r => {
         if (r.length > 1) r.pop();
         else if (r.length === 1 && (r[0].colspan || 1) > 1) r[0].colspan = r[0].colspan - 1;
     });
     renderBodySectionsEditor();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
 }
 
 async function formatAllTablesHealthStandard(forceReclassify = true) {
     syncStateFromInputs();
+    capturePreActionUndoState();
     showToast('🏥 Memformat seluruh tabel sesuai standar ilmiah kesehatan...', 'info');
     const fd = await buildArticleFormData({ forceReclassify: forceReclassify ? '1' : '0', suggestFootnote: '1' });
     try {
@@ -2381,6 +2727,7 @@ async function formatAllTablesHealthStandard(forceReclassify = true) {
         if (data.ok && data.article) {
             articleState = data.article;
             renderBodySectionsEditor();
+            commitCurrentUndoSnapshot();
             markHistorySavedUi(data.saved_at || '');
             showToast(data.message || 'Tabel berhasil diformat.', 'success');
         } else {
@@ -2553,8 +2900,17 @@ function computeTableCoverSignatureJs(blk) {
     return JSON.stringify({ rows: blk.rows || [], aligns: blk.col_alignments || [] });
 }
 
+function stripInlineTagsPlainForCanvas(text) {
+    const supMap = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻' };
+    const subMap = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋' };
+    return String(text || '')
+        .replace(/<sup>([^<]*)<\/sup>/gi, (_, inner) => inner.split('').map(ch => supMap[ch] || ch).join(''))
+        .replace(/<sub>([^<]*)<\/sub>/gi, (_, inner) => inner.split('').map(ch => subMap[ch] || ch).join(''))
+        .replace(/<\s*\/?\s*(?:b|strong|i|em|sup|sub)\s*>/gi, '');
+}
+
 function wrapCanvasTextLines(ctx, text, maxWidth) {
-    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    const clean = stripInlineTagsPlainForCanvas(text).replace(/\s+/g, ' ').trim();
     if (!clean) return [''];
     const words = clean.split(' ');
     const lines = [];
@@ -3001,17 +3357,20 @@ function applyAuditFix(issueId) {
         return;
     }
 
+    capturePreActionUndoState();
     const cleanRep = iss.field_path.startsWith('referensi.') ? stripRefPrefixJs(replacement) : replacement;
     setFieldPathValue(iss.field_path, replaceOccurrenceSafely(curText, iss.found, cleanRep));
     auditState.issues.splice(idx, 1);
 
     populateFormFromState();
     renderLanguageAuditResults();
-    markArticleHistoryDirty();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
     showToast(`Diperbaiki: "${iss.found}" → "${cleanRep}"`, 'success');
 }
 
 function applyAllSafeAuditFixes() {
+    capturePreActionUndoState();
     let applied = 0;
     const remaining = [];
     auditState.issues.forEach(iss => {
@@ -3031,7 +3390,10 @@ function applyAllSafeAuditFixes() {
     auditState.issues = remaining;
     populateFormFromState();
     renderLanguageAuditResults();
-    if (applied > 0) markArticleHistoryDirty();
+    if (applied > 0) {
+        commitCurrentUndoSnapshot();
+        markArticleHistoryDirty(true);
+    }
     showToast(`✨ ${applied} perbaikan aman berhasil diterapkan.`, 'success');
 }
 
@@ -3101,6 +3463,7 @@ async function uploadAndParseLocalDocx(inputEl) {
 
 async function sendParseDocxRequest(formData) {
     try {
+        capturePreActionUndoState();
         const res = await fetch(BASE_URL + '/parseDocx', { method: 'POST', body: formData, credentials: 'same-origin' });
         const data = await res.json();
         if (!data.ok) {
@@ -3135,7 +3498,8 @@ async function sendParseDocxRequest(formData) {
         articleState.referensi = p.referensi || articleState.referensi;
 
         populateFormFromState();
-        markArticleHistoryDirty();
+        commitCurrentUndoSnapshot();
+        markArticleHistoryDirty(true);
         closeSourceSwitcherModal();
         showToast('Berhasil mengekstrak naskah & tabel dari: ' + data.fileName, 'success');
     } catch (e) {
@@ -3146,6 +3510,7 @@ async function sendParseDocxRequest(formData) {
 async function runAutoItalicizeArticle() {
     syncStateFromInputs();
     syncReferencesFromInput(true);
+    capturePreActionUndoState();
     showToast('✨ Menerapkan cetak miring Latin & bahasa Inggris...', 'info');
     const fd = await buildArticleFormData();
     try {
@@ -3156,6 +3521,7 @@ async function runAutoItalicizeArticle() {
             articleState = data.article;
             articleState.form_mode = keptMode;
             populateFormFromState();
+            commitCurrentUndoSnapshot();
             markHistorySavedUi(data.saved_at || '');
             showToast(data.message || 'Auto-italic selesai.', 'success');
         } else {
@@ -3168,6 +3534,7 @@ async function runAutoItalicizeArticle() {
 
 async function runAiRestructure() {
     syncStateFromInputs();
+    capturePreActionUndoState();
     showToast('✨ Memproses restrukturisasi AI...', 'info');
     const fd = await buildArticleFormData();
     try {
@@ -3178,6 +3545,7 @@ async function runAiRestructure() {
             articleState = data.article;
             articleState.form_mode = keptMode;
             populateFormFromState();
+            commitCurrentUndoSnapshot();
             markHistorySavedUi(data.saved_at || '');
             showToast(data.message || 'Abstrak dirapikan.', 'success');
         } else {
@@ -3208,6 +3576,7 @@ function autoNormalizeInputElement(el) {
 function normalizeAllArticleSpacing(showNotice = true) {
     syncStateFromInputs();
     syncReferencesFromInput(true);
+    if (showNotice) capturePreActionUndoState();
     let changes = 0;
     const norm = val => {
         if (typeof val !== 'string') return val;
@@ -3265,6 +3634,10 @@ function normalizeAllArticleSpacing(showNotice = true) {
 
     if (changes > 0) {
         populateFormFromState();
+        if (showNotice) {
+            commitCurrentUndoSnapshot();
+            markArticleHistoryDirty(true);
+        }
         if (Array.isArray(auditState.issues) && auditState.issues.length > 0) {
             auditState.issues = auditState.issues.filter(i => i.category !== 'spasi_ganda');
             renderLanguageAuditResults();
@@ -3368,12 +3741,432 @@ async function saveDirectlyToOjsGalley() {
 }
 
 // =========================================================================
+// 11B. Full-Manuscript Find & Replace Bar
+// =========================================================================
+
+function toggleFindReplaceBar(forceOpen = null) {
+    const bar = document.getElementById('studioFindReplaceBar');
+    const btn = document.getElementById('btnOpenFindReplace');
+    if (!bar) return;
+    const willOpen = (forceOpen === null) ? !bar.classList.contains('is-open') : !!forceOpen;
+    bar.classList.toggle('is-open', willOpen);
+    if (btn) btn.classList.toggle('btn-teal', willOpen);
+    if (willOpen) {
+        const qInp = document.getElementById('findQueryInput');
+        if (qInp) {
+            setTimeout(() => { qInp.focus(); qInp.select(); }, 15);
+            refreshFindMatches(false);
+        }
+    }
+}
+
+function collectFindableSlots() {
+    syncStateFromInputs();
+    syncReferencesFromInput(true);
+    const slots = [];
+    const pushSimple = (view, domId, langPanel, path, getText, setText) => {
+        slots.push({ view, domId, langPanel, path, getText, setText });
+    };
+
+    pushSimple('view-metadata', 'f_title_id', 'id', 'title_id', () => String(articleState.title_id || ''), v => { articleState.title_id = v; });
+    pushSimple('view-metadata', 'f_title_en', 'en', 'title_en', () => String(articleState.title_en || ''), v => { articleState.title_en = v; });
+    pushSimple('view-metadata', 'f_citation', null, 'citation', () => String(articleState.citation || ''), v => { articleState.citation = v; });
+    pushSimple('view-metadata', 'f_review_editor', null, 'review_editor', () => String(articleState.review_editor || ''), v => { articleState.review_editor = v; });
+    pushSimple('view-metadata', 'f_funding', null, 'funding', () => String(articleState.funding || ''), v => { articleState.funding = v; });
+    pushSimple('view-metadata', 'f_competing_interests', null, 'competing_interests', () => String(articleState.competing_interests || ''), v => { articleState.competing_interests = v; });
+    pushSimple('view-metadata', 'f_contributor_roles', null, 'contributor_roles', () => String(articleState.contributor_roles || ''), v => { articleState.contributor_roles = v; });
+    pushSimple('view-metadata', 'f_retypeset_note', null, 'retypeset_note', () => String(articleState.retypeset_note || ''), v => { articleState.retypeset_note = v; });
+
+    pushSimple('view-abstracts', 'f_ab_id_pm', 'id', 'abstract_id.pendahuluan_metode', () => String((articleState.abstract_id && articleState.abstract_id.pendahuluan_metode) || ''), v => { if (!articleState.abstract_id) articleState.abstract_id = {}; articleState.abstract_id.pendahuluan_metode = v; });
+    pushSimple('view-abstracts', 'f_ab_id_hasil', 'id', 'abstract_id.hasil', () => String((articleState.abstract_id && articleState.abstract_id.hasil) || ''), v => { if (!articleState.abstract_id) articleState.abstract_id = {}; articleState.abstract_id.hasil = v; });
+    pushSimple('view-abstracts', 'f_ab_id_kes', 'id', 'abstract_id.kesimpulan_saran', () => String((articleState.abstract_id && articleState.abstract_id.kesimpulan_saran) || ''), v => { if (!articleState.abstract_id) articleState.abstract_id = {}; articleState.abstract_id.kesimpulan_saran = v; });
+    pushSimple('view-abstracts', 'f_keywords_id', 'id', 'keywords_id', () => String(articleState.keywords_id || ''), v => { articleState.keywords_id = v; });
+    pushSimple('view-abstracts', 'f_sdgs_id', 'id', 'sdgs_id', () => String(articleState.sdgs_id || ''), v => { articleState.sdgs_id = v; });
+
+    pushSimple('view-abstracts', 'f_ab_en_im', 'en', 'abstract_en.intro_methods', () => String((articleState.abstract_en && articleState.abstract_en.intro_methods) || ''), v => { if (!articleState.abstract_en) articleState.abstract_en = {}; articleState.abstract_en.intro_methods = v; });
+    pushSimple('view-abstracts', 'f_ab_en_res', 'en', 'abstract_en.results', () => String((articleState.abstract_en && articleState.abstract_en.results) || ''), v => { if (!articleState.abstract_en) articleState.abstract_en = {}; articleState.abstract_en.results = v; });
+    pushSimple('view-abstracts', 'f_ab_en_conc', 'en', 'abstract_en.conclusions_recommendations', () => String((articleState.abstract_en && articleState.abstract_en.conclusions_recommendations) || ''), v => { if (!articleState.abstract_en) articleState.abstract_en = {}; articleState.abstract_en.conclusions_recommendations = v; });
+    pushSimple('view-abstracts', 'f_keywords_en', 'en', 'keywords_en', () => String(articleState.keywords_en || ''), v => { articleState.keywords_en = v; });
+    pushSimple('view-abstracts', 'f_sdgs_en', 'en', 'sdgs_en', () => String(articleState.sdgs_en || ''), v => { articleState.sdgs_en = v; });
+
+    getActiveSectionKeys().forEach(secKey => {
+        const blocks = Array.isArray(articleState.sections && articleState.sections[secKey]) ? articleState.sections[secKey] : [];
+        blocks.forEach((blk, bIdx) => {
+            if (!blk || typeof blk !== 'object') return;
+            if (blk.type === 'table') {
+                slots.push({
+                    view: 'view-body', secKey, bIdx, richTarget: 'caption',
+                    path: `sections.${secKey}.${bIdx}.caption`,
+                    getText: () => String(blk.caption || ''),
+                    setText: v => { blk.caption = v; }
+                });
+                (blk.rows || []).forEach((r, rIdx) => {
+                    (r || []).forEach((c, cIdx) => {
+                        if (!c || c.vmerge === 'continue') return;
+                        slots.push({
+                            view: 'view-body', secKey, bIdx, richTarget: 'table-cell', rowIdx: rIdx, colIdx: cIdx,
+                            path: `sections.${secKey}.${bIdx}.rows.${rIdx}.${cIdx}.text`,
+                            getText: () => String(c.text || ''),
+                            setText: v => { c.text = v; }
+                        });
+                    });
+                });
+                slots.push({
+                    view: 'view-body', secKey, bIdx, richTarget: 'footnote',
+                    path: `sections.${secKey}.${bIdx}.footnote`,
+                    getText: () => String(blk.footnote || ''),
+                    setText: v => { blk.footnote = v; }
+                });
+            } else if (blk.type === 'image') {
+                slots.push({
+                    view: 'view-body', secKey, bIdx, richTarget: 'caption',
+                    path: `sections.${secKey}.${bIdx}.caption`,
+                    getText: () => String(blk.caption || ''),
+                    setText: v => { blk.caption = v; }
+                });
+                slots.push({
+                    view: 'view-body', secKey, bIdx, richTarget: 'alt',
+                    path: `sections.${secKey}.${bIdx}.alt`,
+                    getText: () => String(blk.alt || ''),
+                    setText: v => { blk.alt = v; }
+                });
+            } else {
+                slots.push({
+                    view: 'view-body', secKey, bIdx, richTarget: '',
+                    path: `sections.${secKey}.${bIdx}.text`,
+                    getText: () => String(blk.text || ''),
+                    setText: v => { blk.text = v; }
+                });
+            }
+        });
+    });
+
+    const refs = Array.isArray(articleState.referensi) ? articleState.referensi : [];
+    refs.forEach((_, rIdx) => {
+        slots.push({
+            view: 'view-references', domId: 'f_referensi', refIndex: rIdx,
+            path: `referensi.${rIdx}`,
+            getText: () => String(articleState.referensi[rIdx] || ''),
+            setText: v => { articleState.referensi[rIdx] = v; }
+        });
+    });
+
+    return slots;
+}
+
+function computeInlineTagIntervals(str) {
+    const intervals = [];
+    const rx = /<\s*\/?\s*(?:i|em|b|strong|sup|sub)\s*>/gi;
+    let m;
+    while ((m = rx.exec(str)) !== null) {
+        intervals.push([m.index, m.index + m[0].length]);
+    }
+    return intervals;
+}
+
+function rawOffsetToPlainOffset(rawText, rawOffset) {
+    let plain = 0;
+    let i = 0;
+    const intervals = computeInlineTagIntervals(rawText);
+    let ivIdx = 0;
+    while (i < rawOffset && i < rawText.length) {
+        while (ivIdx < intervals.length && intervals[ivIdx][1] <= i) ivIdx++;
+        if (ivIdx < intervals.length && i >= intervals[ivIdx][0] && i < intervals[ivIdx][1]) {
+            i = intervals[ivIdx][1];
+            continue;
+        }
+        plain++;
+        i++;
+    }
+    return plain;
+}
+
+function selectPlainRangeInRichEditor(editorEl, plainStart, plainEnd, stealFocus = true) {
+    if (!editorEl) return;
+    if (stealFocus) editorEl.focus();
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    let startSet = false;
+    let endSet = false;
+    let cursor = 0;
+
+    function walk(node) {
+        if (startSet && endSet) return;
+        if (node.nodeType === Node.TEXT_NODE) {
+            const len = (node.nodeValue || '').length;
+            if (!startSet && plainStart >= cursor && plainStart <= cursor + len) {
+                range.setStart(node, plainStart - cursor);
+                startSet = true;
+            }
+            if (!endSet && plainEnd >= cursor && plainEnd <= cursor + len) {
+                range.setEnd(node, plainEnd - cursor);
+                endSet = true;
+            }
+            cursor += len;
+            return;
+        }
+        if (node.nodeType === Node.ELEMENT_NODE) {
+            if (node.tagName === 'BR') {
+                cursor += 1;
+                return;
+            }
+            for (const ch of Array.from(node.childNodes)) {
+                walk(ch);
+                if (startSet && endSet) return;
+            }
+        }
+    }
+
+    walk(editorEl);
+    if (startSet && endSet && stealFocus) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+    }
+}
+
+function buildFindRegex() {
+    const qInp = document.getElementById('findQueryInput');
+    const query = qInp ? qInp.value : '';
+    if (!query) return null;
+    const caseSensitive = !!(document.getElementById('findCaseSensitive') && document.getElementById('findCaseSensitive').checked);
+    const wholeWord = !!(document.getElementById('findWholeWord') && document.getElementById('findWholeWord').checked);
+    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pat = wholeWord ? `(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])` : escaped;
+    try {
+        return new RegExp(pat, caseSensitive ? 'gu' : 'giu');
+    } catch (_e) {
+        return new RegExp(escaped, caseSensitive ? 'g' : 'gi');
+    }
+}
+
+function updateFindCounterLabel() {
+    const lbl = document.getElementById('findMatchCounter');
+    if (!lbl) return;
+    const total = findReplaceMatches.length;
+    if (total === 0) {
+        const hasQ = !!(document.getElementById('findQueryInput') && document.getElementById('findQueryInput').value);
+        lbl.textContent = hasQ ? '0 ditemukan' : '0 hasil';
+        return;
+    }
+    const cur = findCurrentMatchIdx >= 0 ? (findCurrentMatchIdx + 1) : 1;
+    lbl.textContent = `${cur} dari ${total} ditemukan`;
+}
+
+function refreshFindMatches(scrollFirst = true) {
+    findReplaceMatches = [];
+    const rx = buildFindRegex();
+    if (!rx) {
+        findCurrentMatchIdx = -1;
+        updateFindCounterLabel();
+        return;
+    }
+
+    const slots = collectFindableSlots();
+    slots.forEach((slot, sIdx) => {
+        const text = slot.getText();
+        if (!text) return;
+        const tagIntervals = computeInlineTagIntervals(text);
+        rx.lastIndex = 0;
+        let m;
+        while ((m = rx.exec(text)) !== null) {
+            if (m[0].length === 0) {
+                rx.lastIndex++;
+                continue;
+            }
+            const mStart = m.index;
+            const mEnd = mStart + m[0].length;
+            const insideTag = tagIntervals.some(([ts, te]) => mStart < te && mEnd > ts);
+            if (!insideTag) {
+                findReplaceMatches.push({ ...slot, slotIdx: sIdx, start: mStart, end: mEnd, matchedText: m[0] });
+            }
+        }
+    });
+
+    if (findReplaceMatches.length === 0) {
+        findCurrentMatchIdx = -1;
+    } else if (findCurrentMatchIdx < 0 || findCurrentMatchIdx >= findReplaceMatches.length) {
+        findCurrentMatchIdx = 0;
+    }
+    updateFindCounterLabel();
+    if (scrollFirst && findReplaceMatches.length > 0) {
+        focusAndSelectFindMatch(findReplaceMatches[findCurrentMatchIdx], false);
+    }
+}
+
+function findNavigateMatch(delta) {
+    if (!findReplaceMatches.length) {
+        refreshFindMatches(false);
+    }
+    if (!findReplaceMatches.length) {
+        showToast('Tidak ada kecocokan ditemukan di seluruh naskah.', 'info');
+        return;
+    }
+    if (findCurrentMatchIdx < 0) findCurrentMatchIdx = 0;
+    else findCurrentMatchIdx = (findCurrentMatchIdx + delta + findReplaceMatches.length) % findReplaceMatches.length;
+    updateFindCounterLabel();
+    focusAndSelectFindMatch(findReplaceMatches[findCurrentMatchIdx], true);
+}
+
+function focusAndSelectFindMatch(match, stealFocus = true) {
+    if (!match) return;
+    if (match.langPanel && document.body.getAttribute('data-lang-view') !== match.langPanel && document.body.getAttribute('data-lang-view') !== 'both') {
+        setStudioLangView('both');
+    }
+    if (match.view === 'view-body') {
+        const blk = articleState.sections && articleState.sections[match.secKey] && articleState.sections[match.secKey][match.bIdx];
+        if (blk && blk._ui_collapsed) {
+            blk._ui_collapsed = false;
+            renderBodySectionsEditor();
+        }
+        switchStudioView('view-body');
+        setTimeout(() => {
+            const itemEl = document.querySelector(`.block-item[data-sec-key="${match.secKey}"][data-b-idx="${match.bIdx}"]`);
+            if (!itemEl) return;
+            itemEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            itemEl.classList.remove('block-flash');
+            void itemEl.offsetWidth;
+            itemEl.classList.add('block-flash');
+
+            if (match.richTarget === 'alt') {
+                const altInp = itemEl.querySelector('input[placeholder*="Deskripsi singkat"]');
+                if (altInp) {
+                    if (stealFocus) { altInp.focus(); altInp.setSelectionRange(match.start, match.end); }
+                }
+                return;
+            }
+            let ed = null;
+            if (match.richTarget === 'table-cell') {
+                ed = itemEl.querySelector(`[data-rich-editor="1"][data-rich-target="table-cell"][data-row-idx="${match.rowIdx}"][data-col-idx="${match.colIdx}"]`);
+            } else if (match.richTarget) {
+                ed = itemEl.querySelector(`[data-rich-editor="1"][data-rich-target="${match.richTarget}"]`);
+            } else {
+                ed = itemEl.querySelector('[data-rich-editor="1"]');
+            }
+            if (ed) {
+                const rawVal = match.getText();
+                const plainStart = rawOffsetToPlainOffset(rawVal, match.start);
+                const plainEnd = rawOffsetToPlainOffset(rawVal, match.end);
+                selectPlainRangeInRichEditor(ed, plainStart, plainEnd, stealFocus);
+            }
+        }, 35);
+        return;
+    }
+
+    switchStudioView(match.view);
+    setTimeout(() => {
+        const el = document.getElementById(match.domId);
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (!stealFocus) return;
+        el.focus();
+        if (match.view === 'view-references' && typeof match.refIndex === 'number') {
+            const lines = (el.value || '').split(/\n/);
+            let charOffset = 0;
+            for (let li = 0; li < match.refIndex && li < lines.length; li++) {
+                charOffset += lines[li].length + 1;
+            }
+            const rawLine = lines[match.refIndex] || '';
+            const prefixLen = rawLine.length - stripRefPrefixJs(rawLine).length;
+            const selStart = charOffset + prefixLen + match.start;
+            const selEnd = charOffset + prefixLen + match.end;
+            el.setSelectionRange(selStart, selEnd);
+        } else if (typeof el.setSelectionRange === 'function') {
+            el.setSelectionRange(match.start, match.end);
+        }
+    }, 35);
+}
+
+function replaceCurrentFindMatch() {
+    if (!findReplaceMatches.length) {
+        refreshFindMatches(false);
+    }
+    if (!findReplaceMatches.length) {
+        showToast('Tidak ada kecocokan untuk diganti.', 'info');
+        return;
+    }
+    const idx = Math.max(0, Math.min(findCurrentMatchIdx, findReplaceMatches.length - 1));
+    const match = findReplaceMatches[idx];
+    const repVal = (document.getElementById('findReplaceInput') && document.getElementById('findReplaceInput').value) || '';
+    const fullStr = match.getText();
+    if (typeof fullStr !== 'string') return;
+
+    capturePreActionUndoState();
+    const updated = fullStr.slice(0, match.start) + repVal + fullStr.slice(match.end);
+    match.setText(updated);
+    populateFormFromState();
+    commitCurrentUndoSnapshot();
+    markArticleHistoryDirty(true);
+
+    refreshFindMatches(false);
+    if (findReplaceMatches.length > 0) {
+        findCurrentMatchIdx = Math.min(idx, findReplaceMatches.length - 1);
+        updateFindCounterLabel();
+        focusAndSelectFindMatch(findReplaceMatches[findCurrentMatchIdx], true);
+    } else {
+        updateFindCounterLabel();
+    }
+    showToast(`Teks "${match.matchedText}" diganti menjadi "${repVal}".`, 'success');
+}
+
+function replaceAllFindMatches() {
+    const qInp = document.getElementById('findQueryInput');
+    if (!qInp || !qInp.value) {
+        showToast('Masukkan kata yang ingin dicari terlebih dahulu.', 'info');
+        return;
+    }
+    const rx = buildFindRegex();
+    if (!rx) return;
+    const repVal = (document.getElementById('findReplaceInput') && document.getElementById('findReplaceInput').value) || '';
+    const slots = collectFindableSlots();
+
+    capturePreActionUndoState();
+    let count = 0;
+    slots.forEach(slot => {
+        const text = slot.getText();
+        if (!text) return;
+        const tagIntervals = computeInlineTagIntervals(text);
+        rx.lastIndex = 0;
+        const hits = [];
+        let m;
+        while ((m = rx.exec(text)) !== null) {
+            if (m[0].length === 0) { rx.lastIndex++; continue; }
+            const ms = m.index;
+            const me = ms + m[0].length;
+            if (!tagIntervals.some(([ts, te]) => ms < te && me > ts)) {
+                hits.push([ms, me]);
+            }
+        }
+        if (hits.length > 0) {
+            let nextText = text;
+            for (let hi = hits.length - 1; hi >= 0; hi--) {
+                const [s, e] = hits[hi];
+                nextText = nextText.slice(0, s) + repVal + nextText.slice(e);
+                count++;
+            }
+            slot.setText(nextText);
+        }
+    });
+
+    if (count > 0) {
+        populateFormFromState();
+        commitCurrentUndoSnapshot();
+        markArticleHistoryDirty(true);
+        refreshFindMatches(false);
+        showToast(`✅ ${count} kemunculan berhasil diganti di seluruh naskah.`, 'success');
+    } else {
+        showToast('Tidak ada kecocokan untuk diganti.', 'info');
+    }
+}
+
+// =========================================================================
 // 12. Boot, Global Shortcuts & Listeners
 // =========================================================================
 
 document.addEventListener('DOMContentLoaded', () => {
     restoreStudioThemePreference();
     populateFormFromState();
+    initUndoHistoryBaseline();
     if (!BOOT.selectedSubmissionId) {
         openSourceSwitcherModal();
     }
@@ -3395,6 +4188,16 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    const findInputEl = document.getElementById('findQueryInput');
+    if (findInputEl) {
+        findInputEl.addEventListener('keydown', ev => {
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                findNavigateMatch(ev.shiftKey ? -1 : 1);
+            }
+        });
+    }
+
     document.addEventListener('mousedown', ev => {
         const pop = document.getElementById('kisiTextFormatPopover');
         if (pop && pop.classList.contains('is-open') && !pop.contains(ev.target)) {
@@ -3409,14 +4212,38 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.addEventListener('keydown', ev => {
-        if ((ev.ctrlKey || ev.metaKey) && String(ev.key || '').toLowerCase() === 's') {
-            ev.preventDefault();
-            saveArticleHistoryNow(true);
-        } else if (ev.key === 'Escape') {
+        const keyLower = String(ev.key || '').toLowerCase();
+        const inFindOrSettings = Boolean(ev.target && ev.target.closest && (ev.target.closest('#studioFindReplaceBar') || ev.target.closest('#settingsDrawer')));
+        if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+            if (keyLower === 's') {
+                ev.preventDefault();
+                saveArticleHistoryNow(true);
+                return;
+            }
+            if (keyLower === 'f') {
+                ev.preventDefault();
+                toggleFindReplaceBar(true);
+                return;
+            }
+            if (!inFindOrSettings) {
+                if (keyLower === 'z' && !ev.shiftKey) {
+                    ev.preventDefault();
+                    performUndo();
+                    return;
+                }
+                if ((keyLower === 'z' && ev.shiftKey) || (keyLower === 'y' && !ev.shiftKey)) {
+                    ev.preventDefault();
+                    performRedo();
+                    return;
+                }
+            }
+        }
+        if (ev.key === 'Escape') {
             hideTextFormatPopover();
             closeExportDropdown();
             closeSourceSwitcherModal();
             toggleSettingsDrawer(false);
+            toggleFindReplaceBar(false);
         }
     });
 
