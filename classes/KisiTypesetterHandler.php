@@ -143,7 +143,13 @@ class KisiTypesetterHandler extends Handler
         $dispatcher = $request->getDispatcher();
         $baseUrl = $dispatcher->url($request, PKPApplication::ROUTE_PAGE, $context->getPath(), 'kisiTypesetter');
         $journalFaviconUrl = $this->resolveJournalFaviconUrl($context, $request, $plugin);
-        $pluginFaviconUrl = rtrim((string) $request->getBaseUrl(), '/') . '/' . ltrim((string) $plugin->getPluginPath(), '/') . '/resources/kisi-favicon.png';
+        $pluginPath = ltrim((string) $plugin->getPluginPath(), '/');
+        $pluginAssetsUrl = rtrim((string) $request->getBaseUrl(), '/') . '/' . $pluginPath . '/resources';
+        $pluginFaviconUrl = $pluginAssetsUrl . '/kisi-favicon.png';
+        $studioCssFile = $plugin->getPluginPath() . '/resources/css/studio.css';
+        $studioJsFile = $plugin->getPluginPath() . '/resources/js/studio-editor.js';
+        $studioCssVersion = is_file($studioCssFile) ? (string) filemtime($studioCssFile) : '1';
+        $studioJsVersion = is_file($studioJsFile) ? (string) filemtime($studioJsFile) : '1';
 
         require($plugin->getPluginPath() . '/templates/studioView.php');
     }

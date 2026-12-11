@@ -989,7 +989,8 @@ assertTrue(
     'LanguageAuditor::decodeArticlePayload safely returns null for empty, malformed JSON, or corrupt gzip streams'
 );
 
-$studioSource = (string) file_get_contents($root . '/templates/studioView.php');
+$studioSource = (string) file_get_contents($root . '/templates/studioView.php')
+    . "\n" . (string) file_get_contents($root . '/resources/js/studio-editor.js');
 assertTrue(
     strpos($studioSource, 'buildArticleFormData') !== false
         && strpos($studioSource, 'articlePayloadFile') !== false
@@ -1156,7 +1157,8 @@ assertTrue(
 @rmdir($stateTestDir);
 
 $handlerSource = (string) file_get_contents($root . '/classes/KisiTypesetterHandler.php');
-$studioUpdatedSource = (string) file_get_contents($root . '/templates/studioView.php');
+$studioUpdatedSource = (string) file_get_contents($root . '/templates/studioView.php')
+    . "\n" . (string) file_get_contents($root . '/resources/js/studio-editor.js');
 $jatsRendererSource = (string) file_get_contents($root . '/classes/JatsHtmlRenderer.php');
 assertTrue(
     strpos($handlerSource, 'Sains Medis Dan Kesehatan') === false
@@ -1167,12 +1169,13 @@ assertTrue(
         && strpos($handlerSource, 'function resetSavedState(') !== false
         && strpos($studioUpdatedSource, '/saveState') !== false
         && strpos($studioUpdatedSource, '/resetSavedState') !== false
-        && strpos($studioUpdatedSource, '1. Metadata &amp; Kepengaruhan') !== false
-        && strpos($studioUpdatedSource, '2. Abstrak &amp; Subbagian Artikel') !== false
-        && strpos($studioUpdatedSource, '3. SUMBER PUSTAKA &amp; Media') !== false
-        && strpos($studioUpdatedSource, '4. Pratinjau &amp; Produksi') !== false
-        && strpos($studioUpdatedSource, 'Audit Bahasa') !== false,
-    'Handler, Studio UI, and JatsHtmlRenderer wire state persistence endpoints, lowercase journal conjunction "dan", and updated tab menu titles'
+        && strpos($studioUpdatedSource, 'Metadata &amp; Kepengaruhan') !== false
+        && strpos($studioUpdatedSource, 'Abstrak, Keywords &amp; SDGs') !== false
+        && strpos($studioUpdatedSource, 'Isi Artikel &amp; Tabel') !== false
+        && strpos($studioUpdatedSource, 'Sumber Pustaka') !== false
+        && strpos($studioUpdatedSource, 'Audit Bahasa') !== false
+        && strpos($studioUpdatedSource, 'Live Preview JATS') !== false,
+    'Handler, Studio UI, and JatsHtmlRenderer wire state persistence endpoints, lowercase journal conjunction "dan", and modular 3-panel Studio navigation'
 );
 
 // 18. Verify Bilingual SDGs Support Starting Volume 2 Nomor 1 across Studio, DOCX/PDF, JATS XML, HTML Digest, & LanguageAuditor
@@ -1343,7 +1346,8 @@ assertTrue(
 );
 
 $handlerLatestSrc = (string) file_get_contents($root . '/classes/KisiTypesetterHandler.php');
-$studioLatestSrc = (string) file_get_contents($root . '/templates/studioView.php');
+$studioLatestSrc = (string) file_get_contents($root . '/templates/studioView.php')
+    . "\n" . (string) file_get_contents($root . '/resources/js/studio-editor.js');
 assertTrue(
     strpos($handlerLatestSrc, 'CoverImageManager::extractSelectedCoverSpec') !== false
         && strpos($handlerLatestSrc, 'CoverImageManager::applyToOjsPublication') !== false
@@ -1815,13 +1819,17 @@ assertTrue(
     'GeminiRestructurer::restructureLocally automatically applies Latin & English italics'
 );
 $handlerLatestSrc2 = (string) file_get_contents($root . '/classes/KisiTypesetterHandler.php');
-$studioLatestSrc2 = (string) file_get_contents($root . '/templates/studioView.php');
+$studioViewOnlySrc = (string) file_get_contents($root . '/templates/studioView.php');
+$studioJsOnlySrc = (string) file_get_contents($root . '/resources/js/studio-editor.js');
+$studioCssOnlySrc = (string) file_get_contents($root . '/resources/css/studio.css');
+$studioLatestSrc2 = $studioViewOnlySrc . "\n" . $studioJsOnlySrc . "\n" . $studioCssOnlySrc;
 assertTrue(
     strpos($handlerLatestSrc2, 'public function autoItalicize(') !== false
         && strpos($handlerLatestSrc2, 'LatinAutoItalicizer::formatArticle(') !== false
         && strpos($studioLatestSrc2, 'runAutoItalicizeArticle()') !== false
-        && strpos($studioLatestSrc2, 'updateLiveItalicPreview(') !== false,
-    'KisiTypesetterHandler and Studio UI wire autoItalicize endpoint and live italic preview strip'
+        && strpos($studioLatestSrc2, 'stateTextToEditorHtml(') !== false
+        && strpos($studioLatestSrc2, 'editorHtmlToStateText(') !== false,
+    'KisiTypesetterHandler and Studio UI wire autoItalicize endpoint and inline rich-text bidirectional conversion'
 );
 
 // 21. Verify COMMUNITY SERVICE ARTICLES structure (Abstract, Body Sections, DOCX round-trip, JATS XML/HTML, Studio UI)
@@ -2131,6 +2139,38 @@ assertTrue(
         && strpos($richHtml, '<strong>Informan 1:</strong>') !== false
         && strpos($richHtml, '<em>&quot;Awalnya saya ragu memberikan kolostrum kepada bayi.&quot;</em>') !== false,
     'JatsXmlGenerator and JatsHtmlRenderer emit and render inline bold + italic tags faithfully'
+);
+
+// 24. Verify Modular 3-Panel Studio Architecture (< 450 lines template, external CSS/JS, Rich ContentEditable Blocks, Inspector & Table Grid)
+$studioViewLineCount = count(file($root . '/templates/studioView.php') ?: []);
+assertTrue(
+    file_exists($root . '/resources/css/studio.css')
+        && file_exists($root . '/resources/js/studio-editor.js')
+        && $studioViewLineCount > 100
+        && $studioViewLineCount < 450
+        && strpos($handlerLatestSrc2, '$pluginAssetsUrl') !== false
+        && strpos($handlerLatestSrc2, '$studioCssVersion') !== false
+        && strpos($handlerLatestSrc2, '$studioJsVersion') !== false
+        && strpos($studioViewOnlySrc, 'window.KISI_STUDIO_BOOT') !== false
+        && strpos($studioViewOnlySrc, '/css/studio.css?v=') !== false
+        && strpos($studioViewOnlySrc, '/js/studio-editor.js?v=') !== false
+        && strpos($studioViewOnlySrc, 'studio-topbar') !== false
+        && strpos($studioViewOnlySrc, 'studio-left-rail') !== false
+        && strpos($studioViewOnlySrc, 'studio-center-canvas') !== false
+        && strpos($studioViewOnlySrc, 'studio-right-inspector') !== false
+        && strpos($studioViewOnlySrc, 'sourceSwitcherModal') !== false
+        && strpos($studioViewOnlySrc, 'settingsDrawer') !== false
+        && strpos($studioViewOnlySrc, 'kisiToastStack') !== false
+        && strpos($studioCssOnlySrc, '[data-theme="dark"]') !== false
+        && strpos($studioJsOnlySrc, 'handleRichEditorPaste') !== false
+        && strpos($studioJsOnlySrc, 'splitParagraphAtCaret') !== false
+        && strpos($studioJsOnlySrc, 'mergeParagraphUp') !== false
+        && strpos($studioJsOnlySrc, 'insertSectionBlockAfter') !== false
+        && strpos($studioJsOnlySrc, 'toggleBlockCollapsed') !== false
+        && strpos($studioJsOnlySrc, 'handleTableGridKeydown') !== false
+        && strpos($studioJsOnlySrc, 'jumpToAuditField') !== false
+        && strpos($studioJsOnlySrc, 'renderLeftDocumentOutline') !== false,
+    "Modular 3-panel Studio architecture passes structural checks (studioView.php={$studioViewLineCount} lines < 450)"
 );
 
 if ($failures > 0) {
