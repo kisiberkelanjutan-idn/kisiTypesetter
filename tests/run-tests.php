@@ -21,6 +21,7 @@ require_once $root . '/classes/DocxParser.php';
 require_once $root . '/classes/DocxGenerator.php';
 require_once $root . '/classes/JatsXmlGenerator.php';
 require_once $root . '/classes/JatsHtmlRenderer.php';
+require_once $root . '/classes/StudioAccessGuard.php';
 
 use APP\plugins\generic\kisiTypesetter\classes\ArticleStateStore;
 use APP\plugins\generic\kisiTypesetter\classes\CoverImageManager;
@@ -33,6 +34,7 @@ use APP\plugins\generic\kisiTypesetter\classes\JatsXmlGenerator;
 use APP\plugins\generic\kisiTypesetter\classes\LatinAutoItalicizer;
 use APP\plugins\generic\kisiTypesetter\classes\LatinTermFormatter;
 use APP\plugins\generic\kisiTypesetter\classes\LanguageAuditor;
+use APP\plugins\generic\kisiTypesetter\classes\StudioAccessGuard;
 use APP\plugins\generic\kisiTypesetter\classes\VancouverFormatter;
 
 $failures = 0;
@@ -2332,6 +2334,91 @@ assertTrue(
             && strpos($zenodoHandlerSrc, "'preReserveJson'") !== false
         )),
     'Studio wires one-click Reserve DOI Zenodo shortcut (optional kisiZenodo detection, CSRF-protected JSON endpoint, DOI field auto-fill)'
+);
+
+// 27. Verify Layout Editor & Production Editor Studio access + direct login redirect (bypassing Dashboard)
+assertTrue(
+    StudioAccessGuard::isLayoutOrProductionGroupLabel('Layout Editor')
+        && StudioAccessGuard::isLayoutOrProductionGroupLabel('Production Editor')
+        && StudioAccessGuard::isLayoutOrProductionGroupLabel('Editor Tata Letak')
+        && StudioAccessGuard::isLayoutOrProductionGroupLabel('Editor Produksi')
+        && StudioAccessGuard::isLayoutOrProductionGroupLabel('Penata Letak')
+        && StudioAccessGuard::isLayoutOrProductionGroupLabel('Typesetter')
+        && StudioAccessGuard::isLayoutOrProductionGroupLabel('', 'LE')
+        && StudioAccessGuard::isLayoutOrProductionGroupLabel('', 'PE')
+        && StudioAccessGuard::isLayoutOrProductionGroupLabel('', 'ETL')
+        && StudioAccessGuard::isLayoutOrProductionGroupLabel('', 'EP')
+        && !StudioAccessGuard::isLayoutOrProductionGroupLabel('Copyeditor', 'CE')
+        && !StudioAccessGuard::isLayoutOrProductionGroupLabel('Proofreader', 'PR')
+        && !StudioAccessGuard::isLayoutOrProductionGroupLabel('Author', 'AU')
+        && !StudioAccessGuard::isLayoutOrProductionGroupLabel('Reviewer', 'R')
+        && !StudioAccessGuard::isLayoutOrProductionGroupLabel('Reader', ''),
+    'StudioAccessGuard recognizes Layout Editor & Production Editor (EN/ID names & OJS abbrevs) and rejects Copyeditor/Proofreader/Author/Reviewer'
+);
+
+$makeMockUser = static function (int $id, array $rolesByCtx) {
+    return new class($id, $rolesByCtx) {
+        private int $id;
+        private array $rolesByCtx;
+        public function __construct(int $id, array $rolesByCtx)
+        {
+            $this->id = $id;
+            $this->rolesByCtx = $rolesByCtx;
+        }
+        public function getId(): int
+        {
+            return $this->id;
+        }
+        public function hasRole(array $roles, int $ctxId): bool
+        {
+            $assigned = $this->rolesByCtx[$ctxId] ?? [];
+            return !empty(array_intersect($roles, $assigned));
+        }
+    };
+};
+
+$mockManager = $makeMockUser(10, [1 => [StudioAccessGuard::FALLBACK_ROLE_MANAGER]]);
+$mockSubEditor = $makeMockUser(11, [1 => [StudioAccessGuard::FALLBACK_ROLE_SUB_EDITOR]]);
+$mockAssistant = $makeMockUser(12, [1 => [StudioAccessGuard::FALLBACK_ROLE_ASSISTANT]]);
+$mockAuthor = $makeMockUser(13, [1 => [65536]]);
+
+$layoutFetcher = static fn (): array => [['names' => ['Layout Editor'], 'abbrevs' => ['LE']]];
+$prodAssistantFetcher = static fn (): array => [['names' => ['Editor Produksi'], 'abbrevs' => ['EP']]];
+$copyeditorFetcher = static fn (): array => [['names' => ['Copyeditor'], 'abbrevs' => ['CE']]];
+$emptyFetcher = static fn (): array => [];
+
+assertTrue(
+    StudioAccessGuard::userCanAccessStudio($mockManager, 1, $emptyFetcher)
+        && StudioAccessGuard::userCanAccessStudio($mockSubEditor, 1, $emptyFetcher)
+        && StudioAccessGuard::userCanAccessStudio($mockAssistant, 1, $layoutFetcher)
+        && StudioAccessGuard::userCanAccessStudio($mockAssistant, 1, $prodAssistantFetcher)
+        && !StudioAccessGuard::userCanAccessStudio($mockAssistant, 1, $copyeditorFetcher)
+        && !StudioAccessGuard::userCanAccessStudio($mockAuthor, 1, $layoutFetcher)
+        && !StudioAccessGuard::userCanAccessStudio(null, 1, $layoutFetcher),
+    'StudioAccessGuard grants Studio access to Manager, Editor, Production Editor, and Layout Editor while denying Copyeditor, Author, and guests'
+);
+
+assertTrue(
+    StudioAccessGuard::buildLoginSourcePath('/index.php/smk/kisiTypesetter/studio?submissionId=76', 'https://kisiberkelanjutan.com/index.php/smk/kisiTypesetter/studio') === '/index.php/smk/kisiTypesetter/studio?submissionId=76'
+        && StudioAccessGuard::buildLoginSourcePath('//evil.example/kisiTypesetter/studio', 'https://kisiberkelanjutan.com/index.php/smk/kisiTypesetter/studio') === '/index.php/smk/kisiTypesetter/studio'
+        && StudioAccessGuard::buildLoginSourcePath('', 'https://kisiberkelanjutan.com/index.php/smk/kisiTypesetter/studio') === '/index.php/smk/kisiTypesetter/studio',
+    'StudioAccessGuard builds safe OJS LoginHandler relative source path pointing directly to Studio (rejecting protocol-relative open redirects)'
+);
+
+$pluginMainSrc27 = (string) file_get_contents($root . '/KisiTypesetterPlugin.php');
+$smkThemePath27 = dirname($root) . '/KisiTheme/smkTheme/SmkThemePlugin.php';
+$smkThemeSrc27 = is_file($smkThemePath27) ? (string) file_get_contents($smkThemePath27) : '';
+assertTrue(
+    strpos($handlerLatestSrc2, 'StudioAccessGuard::userCanAccessStudio(') !== false
+        && strpos($handlerLatestSrc2, 'function redirectToStudioLogin(') !== false
+        && strpos($handlerLatestSrc2, "'source' => \$source") !== false
+        && strpos($pluginMainSrc27, 'StudioAccessGuard::userCanAccessStudio(') !== false
+        && ($smkThemeSrc27 === '' || (
+            strpos($smkThemeSrc27, "'title' => 'Kisi Typesetter Studio'") !== false
+            && strpos($smkThemeSrc27, 'Recent published issues') === false
+            && strpos($smkThemeSrc27, "'source' => \$studioSource") !== false
+        )),
+    'KisiTypesetter & smkTheme wire Editors-and-Reviewers Kisi Typesetter Studio card with direct login source redirect and Layout/Production Editor RBAC'
 );
 
 if ($failures > 0) {

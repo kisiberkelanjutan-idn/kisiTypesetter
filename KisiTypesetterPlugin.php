@@ -95,6 +95,7 @@ class KisiTypesetterPlugin extends GenericPlugin
         require_once($this->getPluginPath() . '/classes/JatsXmlGenerator.php');
         require_once($this->getPluginPath() . '/classes/JatsHtmlRenderer.php');
         require_once($this->getPluginPath() . '/classes/GeminiRestructurer.php');
+        require_once($this->getPluginPath() . '/classes/StudioAccessGuard.php');
         require_once($this->getPluginPath() . '/classes/KisiTypesetterHandler.php');
     }
 
@@ -364,6 +365,10 @@ HTML;
             return false;
         }
 
+        if (!$this->canCurrentUserAccessStudio($request, (int) $context->getId())) {
+            return false;
+        }
+
         $escapedUrl = htmlspecialchars($studioUrl, ENT_QUOTES, 'UTF-8');
 
         $script = <<<HTML
@@ -422,19 +427,7 @@ HTML;
             return;
         }
 
-        $user = $request->getUser();
-        if (!$user) {
-            return;
-        }
-
-        $canUse = method_exists($user, 'hasRole')
-            ? ($user->hasRole(
-                [Role::ROLE_ID_SITE_ADMIN, Role::ROLE_ID_MANAGER, Role::ROLE_ID_SUB_EDITOR],
-                $context->getId()
-            ) || $user->hasRole([Role::ROLE_ID_SITE_ADMIN], PKPApplication::CONTEXT_ID_NONE))
-            : true;
-
-        if (!$canUse) {
+        if (!$this->canCurrentUserAccessStudio($request, (int) $context->getId())) {
             return;
         }
 
@@ -452,6 +445,20 @@ HTML;
 
         $updatedMenu = self::insertMenuItemAfterIssues($menu, $kisiLink, 'kisiTypesetter');
         $templateMgr->setState(['menu' => $updatedMenu]);
+    }
+
+    /**
+     * Check whether the logged-in user holds Site Admin, Journal Manager, Editor, Production Editor,
+     * or Layout Editor permission for KisiTypesetter Studio in the active journal context.
+     */
+    protected function canCurrentUserAccessStudio($request, int $contextId): bool
+    {
+        $user = $request ? $request->getUser() : null;
+        if (!$user) {
+            return false;
+        }
+        require_once($this->getPluginPath() . '/classes/StudioAccessGuard.php');
+        return \APP\plugins\generic\kisiTypesetter\classes\StudioAccessGuard::userCanAccessStudio($user, $contextId);
     }
 
     /**

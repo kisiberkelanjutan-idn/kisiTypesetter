@@ -23,6 +23,7 @@ require_once __DIR__ . '/VancouverFormatter.php';
 require_once __DIR__ . '/MediaStore.php';
 require_once __DIR__ . '/ArticleStateStore.php';
 require_once __DIR__ . '/CoverImageManager.php';
+require_once __DIR__ . '/StudioAccessGuard.php';
 
 class KisiTypesetterHandler extends Handler
 {
@@ -36,33 +37,116 @@ class KisiTypesetterHandler extends Handler
     }
 
     /**
-     * Ensure current user is logged in and has Editor / Manager / Admin privileges
+     * Ensure current user is logged in and has Admin / Manager / Editor / Production Editor / Layout Editor privileges.
+     * Unauthenticated browser visits are redirected to OJS login with `source` pointing straight back to Studio.
      */
     protected function ensureAuthorized(Request $request): bool
     {
         $user = $request->getUser();
         if (!$user) {
-            Validation::redirectLogin();
+            if ($this->isAjaxOrApiRequest($request)) {
+                http_response_code(401);
+                header('Content-Type: application/json; charset=UTF-8');
+                echo json_encode([
+                    'ok' => false,
+                    'error' => 'Sesi login telah berakhir. Silakan muat ulang halaman dan login kembali.',
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                return false;
+            }
+            $this->redirectToStudioLogin($request);
             return false;
         }
 
         $context = $request->getContext();
-        $contextId = $context ? $context->getId() : PKPApplication::CONTEXT_ID_NONE;
+        $contextId = $context ? (int) $context->getId() : PKPApplication::CONTEXT_ID_NONE;
 
-        if (method_exists($user, 'hasRole')) {
-            $allowed = $user->hasRole(
-                [Role::ROLE_ID_SITE_ADMIN, Role::ROLE_ID_MANAGER, Role::ROLE_ID_SUB_EDITOR],
-                $contextId
-            ) || $user->hasRole([Role::ROLE_ID_SITE_ADMIN], PKPApplication::CONTEXT_ID_NONE);
-
-            if (!$allowed) {
-                http_response_code(403);
-                echo '403 Forbidden: Anda harus login sebagai Journal Manager atau Editor.';
-                return false;
+        if (method_exists($user, 'hasRole') && !StudioAccessGuard::userCanAccessStudio($user, $contextId)) {
+            http_response_code(403);
+            if ($this->isAjaxOrApiRequest($request)) {
+                header('Content-Type: application/json; charset=UTF-8');
+                echo json_encode([
+                    'ok' => false,
+                    'error' => '403 Forbidden: Anda harus login sebagai Journal Manager, Editor, Production Editor, atau Layout Editor.',
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            } else {
+                $this->renderUnauthorizedPage($request);
             }
+            return false;
         }
 
         return true;
+    }
+
+    protected function isAjaxOrApiRequest(Request $request): bool
+    {
+        if (method_exists($request, 'isPost') && $request->isPost()) {
+            return true;
+        }
+        $xhr = strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''));
+        if ($xhr === 'xmlhttprequest') {
+            return true;
+        }
+        $accept = strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
+        return str_contains($accept, 'application/json') && !str_contains($accept, 'text/html');
+    }
+
+    /**
+     * Redirect unauthenticated visitors straight to the journal login page with `source` set to Studio,
+     * so Layout Editors and Production Editors enter KisiTypesetter Studio immediately after sign-in.
+     */
+    protected function redirectToStudioLogin(Request $request): void
+    {
+        $context = $request->getContext();
+        $dispatcher = $request->getDispatcher();
+        $fallbackStudioUrl = ($context && $dispatcher)
+            ? (string) $dispatcher->url($request, PKPApplication::ROUTE_PAGE, $context->getPath(), 'kisiTypesetter', 'studio')
+            : '';
+        $source = StudioAccessGuard::buildLoginSourcePath((string) ($_SERVER['REQUEST_URI'] ?? ''), $fallbackStudioUrl);
+
+        if ($context && $dispatcher && $source !== '') {
+            $loginUrl = (string) $dispatcher->url(
+                $request,
+                PKPApplication::ROUTE_PAGE,
+                $context->getPath(),
+                'login',
+                null,
+                null,
+                ['source' => $source]
+            );
+            if ($loginUrl !== '') {
+                $request->redirectUrl($loginUrl);
+                return;
+            }
+        }
+
+        Validation::redirectLogin();
+    }
+
+    protected function renderUnauthorizedPage(Request $request): void
+    {
+        $context = $request->getContext();
+        $dispatcher = $request->getDispatcher();
+        $homeUrl = ($context && $dispatcher)
+            ? (string) $dispatcher->url($request, PKPApplication::ROUTE_PAGE, $context->getPath(), 'index')
+            : '/';
+        $signOutUrl = ($context && $dispatcher)
+            ? (string) $dispatcher->url($request, PKPApplication::ROUTE_PAGE, $context->getPath(), 'login', 'signOut')
+            : '/login/signOut';
+        $safeHome = htmlspecialchars($homeUrl, ENT_QUOTES, 'UTF-8');
+        $safeSignOut = htmlspecialchars($signOutUrl, ENT_QUOTES, 'UTF-8');
+
+        header('Content-Type: text/html; charset=UTF-8');
+        echo '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            . '<title>403 — Akses Kisi Typesetter Studio Dibatasi</title></head>'
+            . '<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f8fafc;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;padding:24px;">'
+            . '<div style="max-width:520px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:28px 30px;box-shadow:0 10px 30px rgba(15,23,42,.08);text-align:center;">'
+            . '<div style="font-size:32px;margin-bottom:8px;">🔒</div>'
+            . '<h1 style="margin:0 0 10px;font-size:19px;">Akses Kisi Typesetter Studio Dibatasi</h1>'
+            . '<p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#475569;">403 Forbidden: Akun yang sedang aktif tidak memiliki peran <strong>Journal Manager</strong>, <strong>Editor</strong>, <strong>Production Editor</strong>, atau <strong>Layout Editor</strong> pada jurnal ini.</p>'
+            . '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">'
+            . '<a href="' . $safeHome . '" style="padding:9px 16px;border-radius:8px;border:1px solid #cbd5e1;color:#0f172a;text-decoration:none;font-size:13.5px;font-weight:600;">← Kembali ke Beranda</a>'
+            . '<a href="' . $safeSignOut . '" style="padding:9px 16px;border-radius:8px;background:#0f766e;color:#fff;text-decoration:none;font-size:13.5px;font-weight:600;">🔑 Keluar &amp; Login Akun Lain</a>'
+            . '</div></div></body></html>';
     }
 
     protected function getPluginInstance(): ?KisiTypesetterPlugin
@@ -163,6 +247,9 @@ class KisiTypesetterHandler extends Handler
     {
         $out = ['available' => false, 'url' => '', 'csrfToken' => '', 'environment' => '', 'licensed' => false];
         try {
+            if (!StudioAccessGuard::userHasEditorialManagerRole($request->getUser(), $contextId)) {
+                return $out;
+            }
             $plugins = \PKP\plugins\PluginRegistry::getPlugins('generic');
             $zp = null;
             foreach (['kisizenodoplugin', 'kisiZenodoPlugin', 'kisiZenodo'] as $key) {
