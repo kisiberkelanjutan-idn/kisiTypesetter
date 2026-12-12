@@ -42,6 +42,7 @@ $studioBootPayload = [
     'selectedIssueId' => (int) $selectedIssueId,
     'selectedSubmissionId' => (int) $selectedSubmissionId,
     'attachedDocxCount' => $ddDocxCount,
+    'zenodoDoi' => $zenodoDoiBoot ?? ['available' => false],
 ];
 ?>
 <!DOCTYPE html>
@@ -232,7 +233,7 @@ $studioBootPayload = [
                                         <div class="field-group"><label><span>Footer Edisi <span class="hint">(Bulan ID)</span></span><button type="button" class="btn btn-outline btn-xs" onclick="rebuildFooterIssueLine()">↻ ID</button></label><input type="text" id="f_footer_issue_line" placeholder="Volume 3 Nomor 3, Juli-September 2026" oninput="syncStateFromInputs()" onblur="normalizeFooterMonthsInput(this)"></div>
                                     </div>
                                     <div class="row-2">
-                                        <div class="field-group"><label>DOI</label><input type="text" id="f_doi" placeholder="10.5281/zenodo..." oninput="syncStateFromInputs()"></div>
+                                        <div class="field-group"><label><span>DOI</span><?php if (!empty($zenodoDoiBoot['available'])): ?><button type="button" class="btn btn-outline btn-xs" id="btnReserveZenodoDoi" onclick="reserveZenodoDoi(false)" title="Pesan DOI Zenodo (pre-reserve) untuk artikel ini tanpa keluar dari Studio">🔖 Reserve DOI Zenodo</button><?php endif; ?></label><input type="text" id="f_doi" placeholder="10.5281/zenodo..." oninput="syncStateFromInputs()"></div>
                                         <div class="field-group"><label>URL Artikel</label><input type="text" id="f_article_url" oninput="syncStateFromInputs()"></div>
                                     </div>
                                 </div>

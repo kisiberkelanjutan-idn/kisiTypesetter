@@ -150,8 +150,65 @@ class KisiTypesetterHandler extends Handler
         $studioJsFile = $plugin->getPluginPath() . '/resources/js/studio-editor.js';
         $studioCssVersion = is_file($studioCssFile) ? (string) filemtime($studioCssFile) : '1';
         $studioJsVersion = is_file($studioJsFile) ? (string) filemtime($studioJsFile) : '1';
+        $zenodoDoiBoot = $this->buildZenodoDoiBoot($request, (int) $contextId);
 
         require($plugin->getPluginPath() . '/templates/studioView.php');
+    }
+
+    /**
+     * Detect the optional kisiZenodo plugin so Studio can offer a one-click "Reserve DOI Zenodo" shortcut
+     * (posts to kisiZenodo/preReserveJson with the current session CSRF token).
+     */
+    protected function buildZenodoDoiBoot($request, int $contextId): array
+    {
+        $out = ['available' => false, 'url' => '', 'csrfToken' => '', 'environment' => '', 'licensed' => false];
+        try {
+            $plugins = \PKP\plugins\PluginRegistry::getPlugins('generic');
+            $zp = null;
+            foreach (['kisizenodoplugin', 'kisiZenodoPlugin', 'kisiZenodo'] as $key) {
+                if (!empty($plugins[$key])) {
+                    $zp = $plugins[$key];
+                    break;
+                }
+            }
+            if (!$zp || !method_exists($zp, 'getEnabled') || !$zp->getEnabled($contextId) || !method_exists($zp, 'getEffectiveSettings')) {
+                return $out;
+            }
+
+            $settings = (array) $zp->getEffectiveSettings($contextId);
+            $context = $request->getContext();
+            $dispatcher = $request->getDispatcher();
+            if (!$context || !$dispatcher) {
+                return $out;
+            }
+
+            $out['available'] = true;
+            $out['licensed'] = !empty($settings['isLicensed']);
+            $out['environment'] = (string) ($settings['environment'] ?? '');
+            $out['url'] = $dispatcher->url($request, PKPApplication::ROUTE_PAGE, $context->getPath(), 'kisiZenodo', 'preReserveJson');
+            $out['csrfToken'] = $this->resolveCsrfToken($request);
+        } catch (\Throwable $e) {
+            return ['available' => false, 'url' => '', 'csrfToken' => '', 'environment' => '', 'licensed' => false];
+        }
+
+        return $out;
+    }
+
+    protected function resolveCsrfToken($request): string
+    {
+        $session = $request->getSession();
+        if (!$session) {
+            return '';
+        }
+        foreach (['token', 'getCSRFToken'] as $method) {
+            if (method_exists($session, $method)) {
+                $val = $session->$method();
+                if (is_string($val) && $val !== '') {
+                    return $val;
+                }
+            }
+        }
+        return '';
     }
 
     /**

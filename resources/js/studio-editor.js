@@ -3443,6 +3443,74 @@ async function savePluginSettings() {
     }
 }
 
+async function reserveZenodoDoi(force = false) {
+    const cfg = BOOT.zenodoDoi || {};
+    if (!cfg.available || !cfg.url) {
+        showToast('Plugin kisiZenodo belum aktif pada jurnal ini.', 'error');
+        return;
+    }
+    const subId = parseInt(articleState && articleState.submission_id ? articleState.submission_id : 0, 10);
+    if (!subId) {
+        showToast('Pilih artikel OJS terlebih dahulu sebelum Reserve DOI.', 'info');
+        return;
+    }
+    if (!cfg.licensed) {
+        showToast('kisiZenodo belum diaktifkan (Activation Token). Lengkapi pengaturan plugin kisiZenodo terlebih dahulu.', 'error');
+        return;
+    }
+    if (force && !confirm('Pesan ulang DOI akan memperbarui draft Zenodo & mengunggah ulang file Production. Lanjutkan?')) {
+        return;
+    }
+
+    const btn = document.getElementById('btnReserveZenodoDoi');
+    const originalLabel = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Memesan DOI...';
+    }
+    const envLabel = String(cfg.environment || '').toUpperCase();
+    showToast(`🔖 Memesan DOI Zenodo${envLabel ? ' (' + envLabel + ')' : ''} — mengunggah file Production, mohon tunggu...`, 'info');
+
+    try {
+        const fd = new FormData();
+        fd.append('submissionId', String(subId));
+        fd.append('force', force ? '1' : '0');
+        fd.append('csrfToken', cfg.csrfToken || '');
+        const res = await fetch(cfg.url, {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin',
+            headers: { 'X-Csrf-Token': cfg.csrfToken || '', 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const raw = await res.text();
+        let data = null;
+        try { data = JSON.parse(raw); } catch (_e) { data = null; }
+        if (!data) {
+            showToast(`Respons server tidak valid (HTTP ${res.status}). Sesi login mungkin berakhir — muat ulang halaman.`, 'error');
+            return;
+        }
+        if (!data.ok) {
+            showToast(data.error || 'Gagal Reserve DOI Zenodo.', 'error');
+            return;
+        }
+
+        capturePreActionUndoState();
+        articleState.doi = data.doi || articleState.doi || '';
+        const doiInput = document.getElementById('f_doi');
+        if (doiInput) doiInput.value = articleState.doi;
+        commitCurrentUndoSnapshot();
+        markArticleHistoryDirty(true);
+        showToast('🔖 ' + (data.message || ('DOI ' + data.doi + ' berhasil dipesan.')), 'success');
+    } catch (e) {
+        showToast('Error jaringan saat Reserve DOI: ' + e.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = originalLabel;
+        }
+    }
+}
+
 async function parseOjsDocxFile() {
     const sel = document.getElementById('ojsDocxFileSelect');
     if (!sel || !sel.value) return;

@@ -2316,6 +2316,24 @@ assertTrue(
     'Studio UI wires superscript/subscript shortcuts & toolbar, rich table/caption/footnote editors, Find & Replace bar, and 30-snapshot Undo/Redo engine'
 );
 
+// 26. Verify one-click Zenodo DOI reservation shortcut inside Studio (kisiTypesetter -> kisiZenodo preReserveJson)
+$zenodoHandlerPath = dirname($root) . '/KisiTheme/kisiZenodo/pages/KisiZenodoHandler.php';
+$zenodoHandlerSrc = is_file($zenodoHandlerPath) ? (string) file_get_contents($zenodoHandlerPath) : '';
+assertTrue(
+    strpos($handlerLatestSrc2, 'function buildZenodoDoiBoot(') !== false
+        && strpos($handlerLatestSrc2, "'kisiZenodo', 'preReserveJson'") !== false
+        && strpos($handlerLatestSrc2, 'function resolveCsrfToken(') !== false
+        && strpos($studioViewOnlySrc, 'btnReserveZenodoDoi') !== false
+        && strpos($studioViewOnlySrc, "'zenodoDoi' =>") !== false
+        && strpos($studioJsOnlySrc, 'async function reserveZenodoDoi(') !== false
+        && strpos($studioJsOnlySrc, 'cfg.csrfToken') !== false
+        && ($zenodoHandlerSrc === '' || (
+            strpos($zenodoHandlerSrc, 'public function preReserveJson(') !== false
+            && strpos($zenodoHandlerSrc, "'preReserveJson'") !== false
+        )),
+    'Studio wires one-click Reserve DOI Zenodo shortcut (optional kisiZenodo detection, CSRF-protected JSON endpoint, DOI field auto-fill)'
+);
+
 if ($failures > 0) {
     fwrite(STDERR, "\nTotal test failures: {$failures}\n");
     exit(1);
