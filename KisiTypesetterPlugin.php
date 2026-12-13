@@ -92,6 +92,7 @@ class KisiTypesetterPlugin extends GenericPlugin
         require_once($this->getPluginPath() . '/classes/CoverImageManager.php');
         require_once($this->getPluginPath() . '/classes/DocxParser.php');
         require_once($this->getPluginPath() . '/classes/DocxGenerator.php');
+        require_once($this->getPluginPath() . '/classes/PdfGenerator.php');
         require_once($this->getPluginPath() . '/classes/JatsXmlGenerator.php');
         require_once($this->getPluginPath() . '/classes/JatsHtmlRenderer.php');
         require_once($this->getPluginPath() . '/classes/GeminiRestructurer.php');

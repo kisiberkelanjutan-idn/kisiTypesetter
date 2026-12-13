@@ -23,6 +23,7 @@ require_once __DIR__ . '/VancouverFormatter.php';
 require_once __DIR__ . '/MediaStore.php';
 require_once __DIR__ . '/ArticleStateStore.php';
 require_once __DIR__ . '/CoverImageManager.php';
+require_once __DIR__ . '/PdfGenerator.php';
 require_once __DIR__ . '/StudioAccessGuard.php';
 
 class KisiTypesetterHandler extends Handler
@@ -240,25 +241,18 @@ class KisiTypesetterHandler extends Handler
     }
 
     /**
-     * Detect the optional kisiZenodo plugin so Studio can offer a one-click "Reserve DOI Zenodo" shortcut
-     * (posts to kisiZenodo/preReserveJson with the current session CSRF token).
+     * Detect the optional kisiZenodo plugin so Studio can offer one-click "Reserve DOI Zenodo"
+     * and post-Galley "Register DOI Permanen" shortcuts (CSRF-protected JSON endpoints).
      */
     protected function buildZenodoDoiBoot($request, int $contextId): array
     {
-        $out = ['available' => false, 'url' => '', 'csrfToken' => '', 'environment' => '', 'licensed' => false];
+        $out = ['available' => false, 'url' => '', 'publishUrl' => '', 'csrfToken' => '', 'environment' => '', 'licensed' => false];
         try {
             if (!StudioAccessGuard::userHasEditorialManagerRole($request->getUser(), $contextId)) {
                 return $out;
             }
-            $plugins = \PKP\plugins\PluginRegistry::getPlugins('generic');
-            $zp = null;
-            foreach (['kisizenodoplugin', 'kisiZenodoPlugin', 'kisiZenodo'] as $key) {
-                if (!empty($plugins[$key])) {
-                    $zp = $plugins[$key];
-                    break;
-                }
-            }
-            if (!$zp || !method_exists($zp, 'getEnabled') || !$zp->getEnabled($contextId) || !method_exists($zp, 'getEffectiveSettings')) {
+            $zp = $this->findEnabledZenodoPlugin($contextId);
+            if (!$zp) {
                 return $out;
             }
 
@@ -273,12 +267,73 @@ class KisiTypesetterHandler extends Handler
             $out['licensed'] = !empty($settings['isLicensed']);
             $out['environment'] = (string) ($settings['environment'] ?? '');
             $out['url'] = $dispatcher->url($request, PKPApplication::ROUTE_PAGE, $context->getPath(), 'kisiZenodo', 'preReserveJson');
+            $out['publishUrl'] = $dispatcher->url($request, PKPApplication::ROUTE_PAGE, $context->getPath(), 'kisiZenodo', 'publishDoiJson');
             $out['csrfToken'] = $this->resolveCsrfToken($request);
         } catch (\Throwable $e) {
-            return ['available' => false, 'url' => '', 'csrfToken' => '', 'environment' => '', 'licensed' => false];
+            return ['available' => false, 'url' => '', 'publishUrl' => '', 'csrfToken' => '', 'environment' => '', 'licensed' => false];
         }
 
         return $out;
+    }
+
+    protected function findEnabledZenodoPlugin(int $contextId)
+    {
+        $plugins = \PKP\plugins\PluginRegistry::getPlugins('generic');
+        $zp = null;
+        foreach (['kisizenodoplugin', 'kisiZenodoPlugin', 'kisiZenodo'] as $key) {
+            if (!empty($plugins[$key])) {
+                $zp = $plugins[$key];
+                break;
+            }
+        }
+        if (!$zp || !method_exists($zp, 'getEnabled') || !$zp->getEnabled($contextId) || !method_exists($zp, 'getEffectiveSettings')) {
+            return null;
+        }
+        return $zp;
+    }
+
+    /**
+     * Inspect current Zenodo DOI readiness & deposit status for a submission so Studio can prompt
+     * 1-click permanent DOI registration immediately after saving the PDF Galley.
+     */
+    protected function resolveSubmissionZenodoStatus($request, int $contextId, int $submissionId): array
+    {
+        $boot = $this->buildZenodoDoiBoot($request, $contextId);
+        $res = [
+            'ready' => false,
+            'available' => !empty($boot['available']),
+            'licensed' => !empty($boot['licensed']),
+            'environment' => (string) ($boot['environment'] ?? ''),
+            'publish_url' => (string) ($boot['publishUrl'] ?? ''),
+            'status' => 'none',
+            'doi' => '',
+            'record_id' => '',
+        ];
+        if (empty($boot['available']) || empty($boot['licensed']) || $boot['publishUrl'] === '') {
+            return $res;
+        }
+
+        $res['ready'] = true;
+        try {
+            if (class_exists('\Illuminate\Support\Facades\DB') && class_exists('\Illuminate\Support\Facades\Schema')) {
+                if (\Illuminate\Support\Facades\Schema::hasTable('kisi_zenodo_deposits')) {
+                    $dep = \Illuminate\Support\Facades\DB::table('kisi_zenodo_deposits')
+                        ->where('context_id', $contextId)
+                        ->where('submission_id', $submissionId)
+                        ->where('environment', $res['environment'])
+                        ->first();
+                    if ($dep) {
+                        $res['status'] = (string) ($dep->status ?? 'none');
+                        $res['doi'] = trim((string) ($dep->reserved_doi ?? ''));
+                        $res['record_id'] = trim((string) ($dep->zenodo_record_id ?? ''));
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Keep default ready state even if deposit table lookup fails
+        }
+
+        return $res;
     }
 
     protected function resolveCsrfToken($request): string
@@ -1186,6 +1241,67 @@ class KisiTypesetterHandler extends Handler
     }
 
     /**
+     * POST: Generate and download the formatted 2026 PDF file (.pdf) using Hybrid Engine
+     * (LibreOffice DOCX->PDF when available on server, otherwise Built-in Pure-PHP Vector PDF).
+     */
+    public function generatePdf($args, $request)
+    {
+        if (!$this->ensureAuthorized($request)) {
+            return;
+        }
+
+        $articleData = $this->extractArticlePayload($request);
+        if (is_array($articleData)) {
+            $articleData = $this->hydrateArticleImages($articleData);
+        }
+        if (!is_array($articleData)) {
+            http_response_code(400);
+            echo 'Invalid article data JSON';
+            return;
+        }
+
+        $articleData = LatinAutoItalicizer::formatArticle($articleData);
+        $this->persistArticleHistory($request, $articleData, 'generate_pdf');
+
+        $plugin = $this->getPluginInstance();
+        $masterPath = $plugin ? $plugin->getMasterTemplatePath() : '';
+
+        $tmpDocx = tempnam(sys_get_temp_dir(), 'kisi_pdfsrc_') . '.docx';
+        $tmpPdf = tempnam(sys_get_temp_dir(), 'kisi_pdfout_') . '.pdf';
+        $docxOk = ($masterPath !== '' && is_file($masterPath) && PdfGenerator::findLibreOfficeBinary() !== null)
+            ? DocxGenerator::generate($articleData, $masterPath, $tmpDocx)
+            : false;
+
+        $pdfRes = PdfGenerator::generate($articleData, $masterPath, $tmpPdf, [
+            'docx_path' => ($docxOk && is_file($tmpDocx)) ? $tmpDocx : '',
+        ]);
+        @unlink($tmpDocx);
+
+        if (empty($pdfRes['ok']) || !is_file($tmpPdf)) {
+            @unlink($tmpPdf);
+            http_response_code(500);
+            echo 'Gagal membuat file PDF: ' . (string) ($pdfRes['error'] ?? 'Kesalahan tidak diketahui.');
+            return;
+        }
+
+        $eloc = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($articleData['elocation_id'] ?? 'e76'));
+        $downloadName = 'Kisi_Berkelanjutan_' . $eloc . '_Layout2026.pdf';
+
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="' . $downloadName . '"');
+        header('Content-Length: ' . filesize($tmpPdf));
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+        header('X-Content-Type-Options: nosniff');
+        header('X-Kisi-Pdf-Engine: ' . (string) ($pdfRes['engine'] ?? 'builtin_pdf'));
+        readfile($tmpPdf);
+        @unlink($tmpPdf);
+        exit;
+    }
+
+    /**
      * AJAX POST: Preview the digested Full-Text HTML directly from the generated JATS XML
      */
     public function previewFullText($args, $request)
@@ -1338,8 +1454,11 @@ class KisiTypesetterHandler extends Handler
 
             // 2. Generate Re-typeset DOCX & attach to Production Ready Files / DOCX Galley
             $includeDocxGalley = (bool) $request->getUserVar('includeDocxGalley');
+            $masterTemplatePath = $plugin ? $plugin->getMasterTemplatePath() : '';
             $tmpDocx = tempnam(sys_get_temp_dir(), 'kisi_docx_') . '.docx';
-            $docxOk = DocxGenerator::generate($articleData, $plugin->getMasterTemplatePath(), $tmpDocx);
+            $docxOk = ($masterTemplatePath !== '' && is_file($masterTemplatePath))
+                ? DocxGenerator::generate($articleData, $masterTemplatePath, $tmpDocx)
+                : false;
             if ($docxOk && file_exists($tmpDocx)) {
                 $docxFileName = 'Kisi_Berkelanjutan_' . $eloc . '_Layout2026.docx';
                 if ($includeDocxGalley) {
@@ -1370,7 +1489,56 @@ class KisiTypesetterHandler extends Handler
                     }
                 }
             }
-            @unlink($tmpDocx);
+
+            // 2b. Generate Publication PDF (Hybrid: LibreOffice DOCX->PDF or Built-in Vector PDF 2026)
+            // and automatically attach/overwrite the Publication PDF Galley!
+            $pdfGalleyId = null;
+            $pdfReplaced = false;
+            $pdfEngine = '';
+            $pdfPages = 0;
+            $pdfGalleyViewUrl = '';
+            $tmpPdf = tempnam(sys_get_temp_dir(), 'kisi_pdf_') . '.pdf';
+            try {
+                $pdfRes = PdfGenerator::generate($articleData, $masterTemplatePath, $tmpPdf, [
+                    'docx_path' => ($docxOk && file_exists($tmpDocx)) ? $tmpDocx : '',
+                ]);
+                if (!empty($pdfRes['ok']) && is_file($tmpPdf)) {
+                    $pdfEngine = (string) ($pdfRes['engine'] ?? 'builtin_pdf');
+                    $pdfPages = (int) ($pdfRes['pages'] ?? 0);
+                    $pdfFileName = 'Kisi_Berkelanjutan_' . $eloc . '_Layout2026.pdf';
+                    $pdfGalleyId = $this->attachFileToOjsGalley(
+                        $submission,
+                        $publication,
+                        $context,
+                        $request,
+                        $tmpPdf,
+                        $pdfFileName,
+                        'application/pdf',
+                        'PDF',
+                        true,
+                        $pdfReplaced
+                    );
+                    if ($pdfGalleyId) {
+                        $createdItems[] = 'Galley PDF (#' . $pdfGalleyId . ($pdfReplaced ? ' — timpa PDF lama' : ' — baru') . ')';
+                        $dispatcher = $request->getDispatcher();
+                        if ($dispatcher && $context) {
+                            $pdfGalleyViewUrl = (string) $dispatcher->url(
+                                $request,
+                                PKPApplication::ROUTE_PAGE,
+                                $context->getPath(),
+                                'article',
+                                'view',
+                                [$submission->getBestId(), $pdfGalleyId]
+                            );
+                        }
+                    }
+                } else {
+                    throw new \RuntimeException('Gagal membuat PDF Galley: ' . (string) ($pdfRes['error'] ?? 'Unknown error'));
+                }
+            } finally {
+                @unlink($tmpPdf);
+                @unlink($tmpDocx);
+            }
 
             // 3. Parse & sync bibliography references + fill missing OJS Publication abstract metadata
             $syncRefsFlag = (string) $request->getUserVar('syncReferences');
@@ -1404,12 +1572,28 @@ class KisiTypesetterHandler extends Handler
             }
 
             $savedMeta = $this->persistArticleHistory($request, $articleData, 'save_to_galley');
+            $contextIdForZenodo = $context ? (int) $context->getId() : 0;
+            $zenodoInfo = $this->resolveSubmissionZenodoStatus($request, $contextIdForZenodo, $submissionId);
 
             echo json_encode([
                 'ok' => true,
                 'saved_at' => $savedMeta['saved_at'] ?? '',
+                'submission_id' => $submissionId,
+                'created_items' => $createdItems,
+                'pdf_galley_id' => $pdfGalleyId,
+                'pdf_replaced' => $pdfReplaced,
+                'pdf_engine' => $pdfEngine,
+                'pdf_pages' => $pdfPages,
+                'pdf_view_url' => $pdfGalleyViewUrl,
+                'zenodo_ready' => !empty($zenodoInfo['ready']),
+                'zenodo_available' => !empty($zenodoInfo['available']),
+                'zenodo_licensed' => !empty($zenodoInfo['licensed']),
+                'zenodo_status' => (string) ($zenodoInfo['status'] ?? 'none'),
+                'zenodo_doi' => (string) ($zenodoInfo['doi'] ?? ''),
+                'zenodo_record_id' => (string) ($zenodoInfo['record_id'] ?? ''),
+                'zenodo_environment' => (string) ($zenodoInfo['environment'] ?? ''),
                 'message' => 'Berhasil disimpan langsung ke artikel #' . $submissionId . ': ' . implode(' & ', $createdItems),
-            ], JSON_UNESCAPED_UNICODE);
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         } catch (\Throwable $e) {
             echo json_encode([
                 'ok' => false,
@@ -1419,7 +1603,10 @@ class KisiTypesetterHandler extends Handler
     }
 
     /**
-     * Helper to attach a file as a Publication Galley in OJS 3.4 / 3.5
+     * Helper to attach a file as a Publication Galley in OJS 3.4 / 3.5.
+     * When $overwriteExistingFile is true (default for PDF/XML Galleys), reuses any existing matching
+     * Galley (including any existing PDF Galley by label or PDF mimetype) and removes the superseded
+     * proof SubmissionFile so the new file cleanly overwrites the old one.
      */
     protected function attachFileToOjsGalley(
         $submission,
@@ -1429,8 +1616,11 @@ class KisiTypesetterHandler extends Handler
         string $localFilePath,
         string $displayFileName,
         string $mimeType,
-        string $galleyLabel
+        string $galleyLabel,
+        bool $overwriteExistingFile = true,
+        bool &$wasReplaced = false
     ): ?int {
+        $wasReplaced = false;
         $contextId = (int) $context->getId();
         $submissionId = (int) $submission->getId();
         $publicationId = (int) $publication->getId();
@@ -1449,23 +1639,52 @@ class KisiTypesetterHandler extends Handler
 
         $genreId = $this->resolvePrimaryGenreId($contextId);
 
-        // Reuse existing Galley with matching label if present so re-saving does not create duplicates
+        // Reuse existing Galley with matching label (or existing PDF Galley when uploading PDF) so re-saving overwrites cleanly
         $galleyId = null;
+        $oldSubmissionFileId = 0;
+        $isPdfTarget = (strcasecmp($mimeType, 'application/pdf') === 0 || strcasecmp(trim($galleyLabel), 'PDF') === 0);
         try {
-            $existingGalleys = Repo::galley()->getCollector()
-                ->filterByPublicationIds([$publicationId])
-                ->getMany();
+            $existingGalleys = iterator_to_array(
+                Repo::galley()->getCollector()
+                    ->filterByPublicationIds([$publicationId])
+                    ->getMany()
+            );
             foreach ($existingGalleys as $eg) {
                 if (strcasecmp(trim((string) $eg->getData('label')), trim($galleyLabel)) === 0) {
                     $galleyId = (int) $eg->getId();
+                    $oldSubmissionFileId = (int) ($eg->getData('submissionFileId') ?? 0);
                     break;
+                }
+            }
+            if (!$galleyId && $isPdfTarget) {
+                foreach ($existingGalleys as $eg) {
+                    $egLabel = trim((string) $eg->getData('label'));
+                    $egSfId = (int) ($eg->getData('submissionFileId') ?? 0);
+                    $matchesPdf = (stripos($egLabel, 'pdf') !== false);
+                    if (!$matchesPdf && $egSfId > 0) {
+                        $egSf = Repo::submissionFile()->get($egSfId);
+                        if ($egSf) {
+                            $sfMime = strtolower((string) $egSf->getData('mimetype'));
+                            $sfPath = strtolower((string) $egSf->getData('path'));
+                            if ($sfMime === 'application/pdf' || str_ends_with($sfPath, '.pdf')) {
+                                $matchesPdf = true;
+                            }
+                        }
+                    }
+                    if ($matchesPdf) {
+                        $galleyId = (int) $eg->getId();
+                        $oldSubmissionFileId = $egSfId;
+                        break;
+                    }
                 }
             }
         } catch (\Throwable $e) {
             // ignore
         }
 
-        if (!$galleyId) {
+        if ($galleyId) {
+            $wasReplaced = true;
+        } else {
             $galley = Repo::galley()->newDataObject();
             $galley->setData('publicationId', $publicationId);
             $galley->setData('label', $galleyLabel);
@@ -1490,6 +1709,18 @@ class KisiTypesetterHandler extends Handler
         $galleyObj = Repo::galley()->get($galleyId);
         if ($galleyObj) {
             Repo::galley()->edit($galleyObj, ['submissionFileId' => $submissionFileId]);
+        }
+
+        // Remove superseded proof file from this Galley so old PDF/XML does not linger alongside the replacement
+        if ($overwriteExistingFile && $oldSubmissionFileId > 0 && $oldSubmissionFileId !== $submissionFileId) {
+            try {
+                $oldSf = Repo::submissionFile()->get($oldSubmissionFileId);
+                if ($oldSf && (int) $oldSf->getData('submissionId') === $submissionId) {
+                    Repo::submissionFile()->delete($oldSf);
+                }
+            } catch (\Throwable $e) {
+                // Non-fatal: the Galley already points to the new submissionFileId
+            }
         }
 
         return $galleyId;

@@ -84,10 +84,11 @@ $studioBootPayload = [
             <button type="button" class="btn-topbar" onclick="toggleExportDropdown(event)">📥 Ekspor ▾</button>
             <div class="topbar-dropdown-menu" role="menu">
                 <button type="button" class="topbar-dropdown-item" onclick="closeExportDropdown(); downloadGeneratedFile('generateDocx');">📄 Unduh DOCX 2026</button>
+                <button type="button" class="topbar-dropdown-item" onclick="closeExportDropdown(); downloadGeneratedFile('generatePdf');">📑 Unduh PDF 2026</button>
                 <button type="button" class="topbar-dropdown-item" onclick="closeExportDropdown(); downloadGeneratedFile('generateJats');">🧬 Unduh JATS XML</button>
             </div>
         </div>
-        <button type="button" class="btn-topbar btn-topbar-primary" onclick="saveDirectlyToOjsGalley()">🚀 Simpan ke Galley OJS</button>
+        <button type="button" class="btn-topbar btn-topbar-primary" id="btnSaveToGalleyOjs" onclick="saveDirectlyToOjsGalley()">🚀 Simpan ke Galley OJS</button>
         <button type="button" class="btn-topbar" id="btnToggleInspector" onclick="toggleRightInspector()">👁️ Panel Kanan</button>
         <button type="button" class="btn-topbar" id="btnToggleTheme" onclick="toggleStudioTheme()" title="Ganti Tema Terang / Gelap">🌙</button>
         <button type="button" class="btn-topbar" id="btnToggleSettings" onclick="toggleSettingsDrawer()" title="Pengaturan AI &amp; Jurnal">⚙️</button>

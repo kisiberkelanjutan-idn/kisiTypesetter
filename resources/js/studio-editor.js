@@ -3720,9 +3720,15 @@ function normalizeAllArticleSpacing(showNotice = true) {
 async function downloadGeneratedFile(endpointOp) {
     normalizeAllArticleSpacing(false);
     const isDocx = endpointOp === 'generateDocx';
-    showToast(isDocx ? '⏳ Menyiapkan file DOCX Template 2026...' : '⏳ Menyiapkan file JATS XML...', 'info');
+    const isPdf = endpointOp === 'generatePdf';
+    const loadingMsg = isPdf
+        ? '⏳ Menyiapkan file PDF Template 2026...'
+        : (isDocx ? '⏳ Menyiapkan file DOCX Template 2026...' : '⏳ Menyiapkan file JATS XML...');
+    showToast(loadingMsg, 'info');
     const safeEloc = String(articleState.elocation_id || ('e' + (articleState.submission_id || '76'))).replace(/[^a-zA-Z0-9_-]/g, '') || 'e76';
-    const fallbackName = isDocx ? `Kisi_Berkelanjutan_${safeEloc}_Layout2026.docx` : `Kisi_Berkelanjutan_${safeEloc}_JATS.xml`;
+    const fallbackName = isPdf
+        ? `Kisi_Berkelanjutan_${safeEloc}_Layout2026.pdf`
+        : (isDocx ? `Kisi_Berkelanjutan_${safeEloc}_Layout2026.docx` : `Kisi_Berkelanjutan_${safeEloc}_JATS.xml`);
 
     try {
         const fd = await buildArticleFormData();
@@ -3762,7 +3768,10 @@ async function downloadGeneratedFile(endpointOp) {
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
 
-        showToast(isDocx ? '📄 File DOCX Template 2026 diunduh.' : '🧬 File JATS XML diunduh.', 'success');
+        const doneMsg = isPdf
+            ? '📑 File PDF Template 2026 diunduh.'
+            : (isDocx ? '📄 File DOCX Template 2026 diunduh.' : '🧬 File JATS XML diunduh.');
+        showToast(doneMsg, 'success');
         markHistorySavedUi(new Date().toISOString());
     } catch (e) {
         showToast('Error jaringan saat unduh: ' + e.message, 'error');
@@ -3788,23 +3797,245 @@ async function loadFullTextDigestPreview() {
     }
 }
 
+let activeZenodoPublishContext = null;
+
 async function saveDirectlyToOjsGalley() {
     normalizeAllArticleSpacing(false);
+    const btn = document.getElementById('btnSaveToGalleyOjs');
+    const origLabel = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Menyimpan Galley + PDF...';
+    }
     const hasCover = !!findSelectedCoverInfo();
-    showToast(hasCover ? '🚀 Menyimpan JATS XML, DOCX, References & Cover Image ke OJS...' : '🚀 Menyimpan JATS XML, DOCX & References ke OJS...', 'info');
+    showToast(
+        hasCover
+            ? '🚀 Menyimpan JATS XML, DOCX, PDF Galley, References & Cover Image ke OJS...'
+            : '🚀 Menyimpan JATS XML, DOCX, PDF Galley & References ke OJS...',
+        'info'
+    );
     try {
         await ensureSelectedTableCoverUploaded();
         const fd = await buildArticleFormData({ syncReferences: '1' });
         const res = await fetch(BASE_URL + '/saveToGalley', { method: 'POST', body: fd, credentials: 'same-origin' });
-        const data = await res.json();
+        const raw = await res.text();
+        let data = null;
+        try { data = JSON.parse(raw); } catch (_e) { data = null; }
+        if (!data) {
+            showToast(`Respons server tidak valid (HTTP ${res.status}). Muat ulang halaman lalu coba lagi.`, 'error');
+            return;
+        }
         if (data.ok) {
             markHistorySavedUi(data.saved_at || '');
             showToast(data.message, 'success');
+            const zCfg = BOOT.zenodoDoi || {};
+            if (data.pdf_galley_id && data.zenodo_ready && zCfg.publishUrl) {
+                openZenodoPublishConfirmModal(data);
+            }
         } else {
             showToast(data.error || 'Gagal menyimpan ke Galley OJS.', 'error');
         }
     } catch (e) {
         showToast('Error simpan Galley OJS: ' + e.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origLabel;
+        }
+    }
+}
+
+function ensureZenodoPublishModalDom() {
+    let backdrop = document.getElementById('zenodoPublishModalBackdrop');
+    if (backdrop) return backdrop;
+    backdrop = document.createElement('div');
+    backdrop.id = 'zenodoPublishModalBackdrop';
+    backdrop.className = 'studio-modal-backdrop';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-label', 'Konfirmasi Register DOI Permanen Zenodo');
+    backdrop.addEventListener('click', ev => {
+        if (ev.target === backdrop) closeZenodoPublishConfirmModal();
+    });
+    backdrop.innerHTML = `
+        <div class="studio-modal" style="max-width:560px;" onclick="event.stopPropagation()">
+            <div class="studio-modal-header">
+                <h2 id="zenodoPublishModalTitle">🌐 Register DOI Permanen Zenodo</h2>
+                <button type="button" class="btn-topbar" onclick="closeZenodoPublishConfirmModal()" aria-label="Tutup">✕</button>
+            </div>
+            <div class="studio-modal-body" id="zenodoPublishModalBody"></div>
+        </div>
+    `;
+    document.body.appendChild(backdrop);
+    return backdrop;
+}
+
+function openZenodoPublishConfirmModal(galleyData) {
+    activeZenodoPublishContext = galleyData || null;
+    const backdrop = ensureZenodoPublishModalDom();
+    const body = document.getElementById('zenodoPublishModalBody');
+    const titleEl = document.getElementById('zenodoPublishModalTitle');
+    if (!body) return;
+
+    const subId = parseInt(galleyData.submission_id || (articleState && articleState.submission_id) || 0, 10);
+    const isPublished = String(galleyData.zenodo_status || '') === 'published';
+    const envRaw = String(galleyData.zenodo_environment || (BOOT.zenodoDoi && BOOT.zenodoDoi.environment) || '').toLowerCase();
+    const envLabel = envRaw ? envRaw.toUpperCase() : 'ZENODO';
+    const envCls = envRaw === 'production' ? 'is-prod' : 'is-sandbox';
+    const engineLabel = galleyData.pdf_engine === 'libreoffice'
+        ? 'LibreOffice DOCX→PDF'
+        : ('Built-in Vector PDF 2026' + (galleyData.pdf_pages ? (' · ' + galleyData.pdf_pages + ' hal.') : ''));
+    const pdfStatusLabel = galleyData.pdf_replaced
+        ? `Galley PDF #${galleyData.pdf_galley_id} (file PDF lama berhasil ditimpa)`
+        : `Galley PDF #${galleyData.pdf_galley_id} (baru dibuat)`;
+    const existingDoi = String(galleyData.zenodo_doi || (articleState && articleState.doi) || '').trim();
+    const savedList = Array.isArray(galleyData.created_items) ? galleyData.created_items : [];
+
+    if (titleEl) {
+        titleEl.textContent = isPublished
+            ? '🔄 Galley PDF Diperbarui — Sync Metadata Zenodo'
+            : '🌐 Galley PDF Siap — Register DOI Permanen Zenodo';
+    }
+
+    const previewLinkHtml = galleyData.pdf_view_url
+        ? `<a href="${escapeHtml(galleyData.pdf_view_url)}" target="_blank" rel="noopener" class="btn btn-outline btn-xs">👁️ Pratinjau PDF Galley ↗</a>`
+        : '';
+
+    const itemsHtml = savedList.length
+        ? `<ul class="zenodo-confirm-list">${savedList.map(it => `<li>✓ ${escapeHtml(String(it))}</li>`).join('')}</ul>`
+        : '';
+
+    const statusNoticeHtml = isPublished
+        ? `<div class="zenodo-warning-box is-info">
+               <strong>Artikel #${subId} sudah berstatus Published di Zenodo</strong>${existingDoi ? ` (DOI: <code>${escapeHtml(existingDoi)}</code>)` : ''}.
+               File PDF Galley di OJS sudah diperbarui. Klik tombol di bawah untuk menyinkronkan ulang metadata terbaru ke Zenodo tanpa mengubah nomor DOI permanen.
+           </div>`
+        : `<div class="zenodo-warning-box">
+               <strong>Perhatian — Aksi Permanen (${escapeHtml(envLabel)}):</strong>
+               Setelah DOI diregister permanen, file <strong>PDF Galley</strong> akan diunggah &amp; dikunci permanen di Zenodo (tidak bisa dihapus/diganti), serta status DOI di OJS otomatis berubah menjadi <strong>Registered</strong>.${existingDoi ? `<br>DOI Draft terdeteksi: <code>${escapeHtml(existingDoi)}</code>` : '<br>Draft Zenodo baru + DOI resmi akan dibuat &amp; diterbitkan otomatis.'}
+           </div>`;
+
+    body.innerHTML = `
+        <div class="zenodo-confirm-meta">
+            <span class="zenodo-env-pill ${envCls}">● ${escapeHtml(envLabel)}</span>
+            <span class="zenodo-env-pill is-neutral">📑 ${escapeHtml(engineLabel)}</span>
+            ${previewLinkHtml}
+        </div>
+        <div style="font-size:12.5px;font-weight:600;color:var(--kisi-text);">✓ ${escapeHtml(pdfStatusLabel)}</div>
+        ${itemsHtml}
+        ${statusNoticeHtml}
+        <div id="zenodoPublishModalResult" class="zenodo-result-box" style="display:none;"></div>
+        <div class="zenodo-confirm-actions" id="zenodoPublishModalActions">
+            <button type="button" class="btn btn-outline" id="btnZenodoPublishSkip" onclick="closeZenodoPublishConfirmModal()">✓ Simpan ke Galley Saja Dulu</button>
+            <button type="button" class="btn btn-primary" id="btnZenodoPublishConfirm" onclick="executeZenodoPermanentDoiPublish()">
+                ${isPublished ? '🔄 Sync Ulang Metadata Zenodo' : '🌐 Ya, Register DOI Permanen Sekarang'}
+            </button>
+        </div>
+    `;
+
+    backdrop.classList.add('is-open');
+}
+
+function closeZenodoPublishConfirmModal() {
+    const backdrop = document.getElementById('zenodoPublishModalBackdrop');
+    if (backdrop) backdrop.classList.remove('is-open');
+}
+
+async function executeZenodoPermanentDoiPublish() {
+    const ctx = activeZenodoPublishContext || {};
+    const zCfg = BOOT.zenodoDoi || {};
+    const subId = parseInt(ctx.submission_id || (articleState && articleState.submission_id) || 0, 10);
+    if (!subId || !zCfg.publishUrl) {
+        showToast('Endpoint publishDoiJson kisiZenodo tidak tersedia.', 'error');
+        return;
+    }
+
+    const confirmBtn = document.getElementById('btnZenodoPublishConfirm');
+    const skipBtn = document.getElementById('btnZenodoPublishSkip');
+    const resultBox = document.getElementById('zenodoPublishModalResult');
+    const origBtnHtml = confirmBtn ? confirmBtn.innerHTML : '';
+    const isPublished = String(ctx.zenodo_status || '') === 'published';
+
+    if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.innerHTML = isPublished ? '⏳ Menyinkronkan Metadata...' : '⏳ Mengunggah PDF & Register DOI...';
+    }
+    if (skipBtn) skipBtn.disabled = true;
+    if (resultBox) {
+        resultBox.style.display = 'none';
+        resultBox.className = 'zenodo-result-box';
+        resultBox.innerHTML = '';
+    }
+
+    showToast(
+        isPublished
+            ? '🔄 Menyinkronkan ulang metadata ke Zenodo...'
+            : '🌐 Mengunggah PDF Galley & mendaftarkan DOI permanen ke Zenodo...',
+        'info'
+    );
+
+    try {
+        const fd = new FormData();
+        fd.append('submissionId', String(subId));
+        fd.append('csrfToken', zCfg.csrfToken || '');
+        const res = await fetch(zCfg.publishUrl, {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin',
+            headers: { 'X-Csrf-Token': zCfg.csrfToken || '', 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const raw = await res.text();
+        let data = null;
+        try { data = JSON.parse(raw); } catch (_e) { data = null; }
+        if (!data) {
+            throw new Error(`Respons server tidak valid (HTTP ${res.status}). Sesi login mungkin berakhir.`);
+        }
+        if (!data.ok) {
+            throw new Error(data.error || 'Gagal mendaftarkan DOI permanen di Zenodo.');
+        }
+
+        if (data.doi) {
+            capturePreActionUndoState();
+            articleState.doi = data.doi;
+            const doiInput = document.getElementById('f_doi');
+            if (doiInput) doiInput.value = data.doi;
+            commitCurrentUndoSnapshot();
+            markArticleHistoryDirty(true);
+            saveArticleHistoryNow(false);
+        }
+
+        const doiLink = data.doiUrl
+            ? `<a href="${escapeHtml(data.doiUrl)}" target="_blank" rel="noopener"><strong>${escapeHtml(data.doi)}</strong> ↗</a>`
+            : `<strong>${escapeHtml(data.doi || '-')}</strong>`;
+        const zenLink = data.zenodoUrl
+            ? ` &middot; <a href="${escapeHtml(data.zenodoUrl)}" target="_blank" rel="noopener">Zenodo Record #${escapeHtml(data.recordId || '')} ↗</a>`
+            : '';
+
+        if (resultBox) {
+            resultBox.className = 'zenodo-result-box is-success';
+            resultBox.style.display = 'block';
+            resultBox.innerHTML = `✅ ${escapeHtml(data.message || 'DOI permanen berhasil terdaftar.')}<div style="margin-top:6px;">DOI: ${doiLink}${zenLink}</div>`;
+        }
+        if (confirmBtn) {
+            confirmBtn.style.display = 'none';
+        }
+        if (skipBtn) {
+            skipBtn.disabled = false;
+            skipBtn.textContent = '✓ Selesai & Tutup';
+        }
+        showToast('🌐 ' + (data.message || ('DOI permanen ' + (data.doi || '') + ' aktif.')), 'success');
+    } catch (err) {
+        if (resultBox) {
+            resultBox.className = 'zenodo-result-box is-error';
+            resultBox.style.display = 'block';
+            resultBox.textContent = '⚠ ' + (err && err.message ? err.message : String(err));
+        }
+        if (confirmBtn) {
+            confirmBtn.disabled = false;
+            confirmBtn.innerHTML = origBtnHtml;
+        }
+        if (skipBtn) skipBtn.disabled = false;
+        showToast('Gagal Register DOI Permanen: ' + (err && err.message ? err.message : String(err)), 'error');
     }
 }
 
@@ -4310,6 +4541,7 @@ document.addEventListener('DOMContentLoaded', () => {
             hideTextFormatPopover();
             closeExportDropdown();
             closeSourceSwitcherModal();
+            closeZenodoPublishConfirmModal();
             toggleSettingsDrawer(false);
             toggleFindReplaceBar(false);
         }

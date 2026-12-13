@@ -21,6 +21,7 @@ require_once $root . '/classes/DocxParser.php';
 require_once $root . '/classes/DocxGenerator.php';
 require_once $root . '/classes/JatsXmlGenerator.php';
 require_once $root . '/classes/JatsHtmlRenderer.php';
+require_once $root . '/classes/PdfGenerator.php';
 require_once $root . '/classes/StudioAccessGuard.php';
 
 use APP\plugins\generic\kisiTypesetter\classes\ArticleStateStore;
@@ -34,6 +35,7 @@ use APP\plugins\generic\kisiTypesetter\classes\JatsXmlGenerator;
 use APP\plugins\generic\kisiTypesetter\classes\LatinAutoItalicizer;
 use APP\plugins\generic\kisiTypesetter\classes\LatinTermFormatter;
 use APP\plugins\generic\kisiTypesetter\classes\LanguageAuditor;
+use APP\plugins\generic\kisiTypesetter\classes\PdfGenerator;
 use APP\plugins\generic\kisiTypesetter\classes\StudioAccessGuard;
 use APP\plugins\generic\kisiTypesetter\classes\VancouverFormatter;
 
@@ -2419,6 +2421,132 @@ assertTrue(
             && strpos($smkThemeSrc27, "'source' => \$studioSource") !== false
         )),
     'KisiTypesetter & smkTheme wire Editors-and-Reviewers Kisi Typesetter Studio card with direct login source redirect and Layout/Production Editor RBAC'
+);
+
+// 28. Verify Hybrid PDF Generator (Built-in Vector PDF 2026), PDF Galley overwrite & Permanent Zenodo DOI wiring
+$parsedInlineRuns28 = PdfGenerator::parseInlineRuns('Indeks massa tubuh <b>24,5 kg/m<sup>2</sup></b> dengan <i>H<sub>2</sub>O</i> dan <b><i>χ<sup>2</sup> ≤ 0,05</i></b>.');
+$hasBoldSup28 = false;
+$hasItalicSub28 = false;
+foreach ($parsedInlineRuns28 as $r28) {
+    if ($r28['b'] && $r28['sup'] && strpos($r28['text'], '2') !== false) {
+        $hasBoldSup28 = true;
+    }
+    if ($r28['i'] && $r28['sub'] && strpos($r28['text'], '2') !== false) {
+        $hasItalicSub28 = true;
+    }
+}
+assertTrue(
+    $hasBoldSup28 && $hasItalicSub28,
+    'PdfGenerator::parseInlineRuns preserves nested bold/italic/sup/sub formatting runs'
+);
+
+$tinyPngBase64_28 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC';
+$pdfSampleArticle28 = [
+    'submission_id' => 99,
+    'elocation_id' => 'e99',
+    'article_type' => 'ORIGINAL ARTICLE',
+    'volume' => '3',
+    'issue_number' => '3',
+    'copyright_year' => '2026',
+    'received_date' => 'August 11, 2026',
+    'accepted_date' => 'September 25, 2026',
+    'published_date' => 'September 30, 2026',
+    'footer_issue_line' => 'Volume 3 Nomor 3, Juli-September 2026',
+    'article_url' => 'https://kisiberkelanjutan.com/index.php/smk/article/view/99',
+    'doi' => '10.5281/zenodo.9999999',
+    'citation' => 'Rafiq, A., et al. (2026). Kisi Berkelanjutan: Sains Medis dan Kesehatan, 3(3), e99.',
+    'review_editor' => 'Dr. Hikmawati (Poltekkes Kemenkes Kendari)',
+    'funding' => 'None',
+    'competing_interests' => 'The authors have declared that no competing interests exist.',
+    'contributor_roles' => 'AR: Conceptualization, Methodology, Writing – original draft.',
+    'journal_title' => 'Kisi Berkelanjutan: Sains Medis dan Kesehatan',
+    'journal_short_footer' => 'Kisi Berkelanjutan: SMK',
+    'publisher_name' => 'PT Karya Inovasi Berkelanjutan',
+    'eissn' => '3062-9063',
+    'title_id' => 'Hubungan Indeks Massa Tubuh (kg/m<sup>2</sup>) dan Kadar CO<sub>2</sub> pada Pasien Hipertensi',
+    'title_en' => 'Association of Body Mass Index (kg/m<sup>2</sup>) and CO<sub>2</sub> Levels in Hypertensive Patients',
+    'authors' => [
+        ['name' => 'Ainul Rafiq', 'affiliation' => 'PT Karya Inovasi Berkelanjutan, Kendari, Indonesia', 'email' => 'editor@kisiberkelanjutan.com', 'is_corresponding' => true],
+        ['name' => 'Budi Santoso', 'affiliation' => 'Universitas Indonesia, Depok, Indonesia', 'email' => 'budi@ui.ac.id', 'is_corresponding' => false],
+    ],
+    'corresponding_name' => 'Ainul Rafiq',
+    'corresponding_email' => 'editor@kisiberkelanjutan.com',
+    'abstract_id' => [
+        'pendahuluan_metode' => 'Hipertensi merupakan faktor risiko utama penyakit kardiovaskular dengan prevalensi tinggi (p ≤ 0,05). Penelitian potong lintang ini melibatkan 120 responden dewasa.',
+        'hasil' => 'Analisis uji χ<sup>2</sup> menunjukkan hubungan signifikan antara IMT ≥ 25 kg/m<sup>2</sup> dan tekanan darah sistolik (α = 0,05).',
+        'kesimpulan_saran' => 'Pengendalian berat badan dan edukasi gizi direkomendasikan di layanan primer.',
+    ],
+    'keywords_id' => 'Hipertensi; Indeks Massa Tubuh; Layanan Primer',
+    'sdgs_id' => 'Artikel ini mendukung TPB/SDGs Tujuan 3 (Kehidupan Sehat dan Sejahtera) target 3.4.',
+    'abstract_en' => [
+        'intro_methods' => 'Hypertension remains a major cardiovascular risk factor (p ≤ 0.05). This cross-sectional study enrolled 120 adult respondents.',
+        'results' => 'Chi-square (χ<sup>2</sup>) testing confirmed a significant association between BMI ≥ 25 kg/m<sup>2</sup> and systolic blood pressure.',
+        'conclusions_recommendations' => 'Weight management and nutritional counseling are recommended in primary care.',
+    ],
+    'keywords_en' => 'Hypertension; Body Mass Index; Primary Care',
+    'sdgs_en' => 'This study supports UN SDG 3 (Good Health and Well-Being), target 3.4.',
+    'sections' => [
+        'pendahuluan' => [
+            ['type' => 'paragraph', 'text' => str_repeat('Hipertensi merupakan kondisi kronis yang berkaitan erat dengan indeks massa tubuh (kg/m<sup>2</sup>), kadar CO<sub>2</sub>, dan risiko komplikasi kardiovaskular di layanan primer. ', 12)],
+        ],
+        'metode' => [
+            ['type' => 'subheading', 'text' => 'Desain dan Populasi Penelitian'],
+            ['type' => 'paragraph', 'text' => str_repeat('Penelitian menggunakan desain potong lintang dengan instrumen tervalidasi serta analisis statistik uji χ<sup>2</sup> pada taraf signifikansi α = 0,05. ', 10)],
+        ],
+        'hasil' => [
+            $sampleTable,
+            ['type' => 'image', 'data' => $tinyPngBase64_28, 'caption' => 'Gambar 1. Distribusi tekanan darah responden berdasarkan kategori IMT.'],
+            ['type' => 'paragraph', 'text' => str_repeat('Temuan utama memperlihatkan peningkatan tekanan darah yang bermakna pada kelompok dengan indeks massa tubuh berlebih dibandingkan kelompok normal. ', 10)],
+        ],
+        'pembahasan' => [
+            ['type' => 'paragraph', 'text' => str_repeat('Hasil ini sejalan dengan penelitian sebelumnya mengenai <i>in vivo</i> regulasi vaskular dan pencegahan penyakit tidak menular di tingkat komunitas. ', 10)],
+        ],
+        'kesimpulan_saran' => [
+            ['type' => 'paragraph', 'text' => 'Intervensi gaya hidup terstruktur perlu diperkuat di fasilitas kesehatan tingkat pertama.'],
+        ],
+    ],
+    'referensi' => [
+        'World Health Organization. Global report on hypertension. Geneva: WHO; 2023.',
+        'Kementerian Kesehatan RI. Survei Kesehatan Indonesia 2023. Jakarta: Kemenkes RI; 2024.',
+    ],
+];
+
+$tmpPdf28 = sys_get_temp_dir() . '/kisi_test_vector_' . uniqid('', true) . '.pdf';
+$pdfOut28 = PdfGenerator::generate($pdfSampleArticle28, $root . '/resources/master_template.docx', $tmpPdf28, ['engine' => 'builtin']);
+$pdfBytes28 = is_file($tmpPdf28) ? (string) file_get_contents($tmpPdf28) : '';
+@unlink($tmpPdf28);
+
+assertTrue(
+    !empty($pdfOut28['ok'])
+        && ($pdfOut28['engine'] ?? '') === 'builtin_pdf'
+        && (int) ($pdfOut28['pages'] ?? 0) >= 2
+        && strncmp($pdfBytes28, '%PDF-1.4', 8) === 0
+        && strpos($pdfBytes28, '/Type /Catalog') !== false
+        && strpos($pdfBytes28, '/Type /Pages') !== false
+        && strpos($pdfBytes28, '/BaseFont /Helvetica') !== false
+        && strpos($pdfBytes28, '/BaseFont /Symbol') !== false
+        && strpos($pdfBytes28, '/Subtype /Image') !== false
+        && strpos($pdfBytes28, "\nxref\n") !== false
+        && strpos($pdfBytes28, '%%EOF') !== false,
+    'PdfGenerator builtin engine renders multi-page vector PDF 1.4 with master logos, tables, figures, Symbol math, and valid xref table'
+);
+
+assertTrue(
+    strpos($handlerLatestSrc2, 'public function generatePdf(') !== false
+        && strpos($handlerLatestSrc2, 'PdfGenerator::generate(') !== false
+        && strpos($handlerLatestSrc2, 'Repo::submissionFile()->delete($oldSf)') !== false
+        && strpos($handlerLatestSrc2, "'kisiZenodo', 'publishDoiJson'") !== false
+        && strpos($handlerLatestSrc2, 'function resolveSubmissionZenodoStatus(') !== false
+        && strpos($studioViewOnlySrc, "downloadGeneratedFile('generatePdf')") !== false
+        && strpos($studioViewOnlySrc, 'id="btnSaveToGalleyOjs"') !== false
+        && strpos($studioJsOnlySrc, 'function openZenodoPublishConfirmModal(') !== false
+        && strpos($studioJsOnlySrc, 'async function executeZenodoPermanentDoiPublish(') !== false
+        && ($zenodoHandlerSrc === '' || (
+            strpos($zenodoHandlerSrc, 'public function publishDoiJson(') !== false
+            && strpos($zenodoHandlerSrc, "'publishDoiJson'") !== false
+            && strpos($zenodoHandlerSrc, 'syncPublishedMetadata(') !== false
+        )),
+    'Studio wires PDF export, PDF Galley overwrite, and post-Galley 1-click Permanent Zenodo DOI confirmation via kisiZenodo/publishDoiJson'
 );
 
 if ($failures > 0) {
