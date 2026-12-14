@@ -36,6 +36,9 @@ class PdfGenerator
     /** @var array<int, string> Completed page content streams */
     private array $pages = [];
 
+    /** @var array<int, array<int, array{x1:float, y1:float, x2:float, y2:float, uri:string}>> Per-page PDF URI link annotations */
+    private array $pageAnnotations = [];
+
     /** @var int Active 0-based page index */
     private int $currentPage = -1;
 
@@ -258,6 +261,7 @@ class PdfGenerator
 
         $this->articleData = $data;
         $this->pages = [];
+        $this->pageAnnotations = [];
         $this->currentPage = -1;
         $this->images = [];
         $this->imgCounter = 0;
@@ -314,7 +318,54 @@ class PdfGenerator
     {
         $this->pages[] = '';
         $this->currentPage = count($this->pages) - 1;
+        $this->pageAnnotations[$this->currentPage] = [];
         $this->y = self::MARGIN_T;
+    }
+
+    private function addLinkAnnotation(
+        float $x1,
+        float $pdfYBottom,
+        float $x2,
+        float $pdfYTop,
+        string $uri,
+        ?int $pageIndex = null
+    ): void {
+        $cleanUri = trim($uri);
+        if ($cleanUri === '' || !preg_match('#^(?:https?://|mailto:)#i', $cleanUri)) {
+            return;
+        }
+        if ($x2 <= $x1 || $pdfYTop <= $pdfYBottom) {
+            return;
+        }
+        $idx = $pageIndex ?? $this->currentPage;
+        if ($idx < 0) {
+            return;
+        }
+        if (!isset($this->pageAnnotations[$idx])) {
+            $this->pageAnnotations[$idx] = [];
+        }
+        // Merge contiguous fragments on the same visual line targeting the identical URI
+        $count = count($this->pageAnnotations[$idx]);
+        if ($count > 0) {
+            $prev = &$this->pageAnnotations[$idx][$count - 1];
+            if (
+                $prev['uri'] === $cleanUri
+                && abs($prev['y1'] - $pdfYBottom) < 1.5
+                && abs($prev['y2'] - $pdfYTop) < 1.5
+                && $x1 >= ($prev['x2'] - 1.0)
+                && $x1 <= ($prev['x2'] + 4.0)
+            ) {
+                $prev['x2'] = max($prev['x2'], $x2);
+                return;
+            }
+        }
+        $this->pageAnnotations[$idx][] = [
+            'x1' => $x1,
+            'y1' => $pdfYBottom,
+            'x2' => $x2,
+            'y2' => $pdfYTop,
+            'uri' => $cleanUri,
+        ];
     }
 
     private function contentWidth(): float
@@ -632,35 +683,40 @@ class PdfGenerator
 
         $sidebarItems = [];
         if ($citation !== '') {
-            $sidebarItems[] = ['label' => 'Citation:', 'value' => $citation];
+            $sidebarItems[] = ['label' => 'Citation:', 'html' => self::escInline($citation)];
         }
         if ($doi !== '') {
-            $sidebarItems[] = ['label' => 'Digital Object Identifier:', 'value' => $doi];
+            $doiHref = preg_match('#^https?://#i', $doi) ? $doi : ('https://doi.org/' . ltrim($doi, '/'));
+            $sidebarItems[] = [
+                'label' => 'Digital Object Identifier:',
+                'html' => '<a href="' . self::escInline($doiHref) . '">' . self::escInline($doi) . '</a>',
+            ];
         }
         if ($reviewEditor !== '') {
-            $sidebarItems[] = ['label' => 'Review Editor:', 'value' => $reviewEditor];
+            $sidebarItems[] = ['label' => 'Review Editor:', 'html' => self::escInline($reviewEditor)];
         }
         if ($isVol3Plus && $receivedDate !== '') {
-            $sidebarItems[] = ['label' => 'Received:', 'value' => $receivedDate];
+            $sidebarItems[] = ['label' => 'Received:', 'html' => self::escInline($receivedDate)];
         }
         if ($isVol3Plus && $acceptedDate !== '') {
-            $sidebarItems[] = ['label' => 'Accepted:', 'value' => $acceptedDate];
+            $sidebarItems[] = ['label' => 'Accepted:', 'html' => self::escInline($acceptedDate)];
         }
         if ($publishedDate !== '') {
-            $sidebarItems[] = ['label' => 'Published:', 'value' => $publishedDate];
+            $sidebarItems[] = ['label' => 'Published:', 'html' => self::escInline($publishedDate)];
         }
-        $copyrightText = 'Copyright: © ' . $copyrightYear . ' ' . $firstAuthorLast
-            . ' et al. This is an open access article distributed under the terms of the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0).';
-        $sidebarItems[] = ['label' => '', 'value' => $copyrightText];
-        $sidebarItems[] = ['label' => 'Funding:', 'value' => $funding];
-        $sidebarItems[] = ['label' => 'Competing interests:', 'value' => $competing];
+        $copyrightHtml = '<b>Copyright:</b> ' . self::escInline('© ' . $copyrightYear . ' ' . $firstAuthorLast
+            . ' et al. This is an open access article distributed under the terms of the ')
+            . '<a href="https://creativecommons.org/licenses/by-sa/4.0/">Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0)</a>.';
+        $sidebarItems[] = ['label' => '', 'html' => $copyrightHtml];
+        $sidebarItems[] = ['label' => 'Funding:', 'html' => self::escInline($funding)];
+        $sidebarItems[] = ['label' => 'Competing interests:', 'html' => self::escInline($competing)];
         if ($isVol3Plus && $contributorRoles !== '') {
-            $sidebarItems[] = ['label' => "Contributor\u{2019}s Roles:", 'value' => $contributorRoles];
+            $sidebarItems[] = ['label' => "Contributor\u{2019}s Roles:", 'html' => self::escInline($contributorRoles)];
         }
 
         foreach ($sidebarItems as $item) {
             $html = ($item['label'] !== '' ? ('<b>' . self::escInline($item['label']) . '</b> ') : '')
-                . self::escInline($item['value']);
+                . (string) $item['html'];
             $sideY = $this->renderRichParagraphInBox(
                 $html,
                 $sidebarX,
@@ -1337,7 +1393,19 @@ class PdfGenerator
         $shortTitle = trim((string) ($data['journal_short_footer'] ?? 'Kisi Berkelanjutan: SMK'));
         $articleUrl = trim((string) ($data['article_url'] ?? ''));
         $issueLine = trim((string) ($data['footer_issue_line'] ?? ''));
-        $leftTop = $shortTitle . ($articleUrl !== '' ? (' | ' . $articleUrl) : '');
+
+        $footerLeftRuns = [['text' => $shortTitle, 'b' => false, 'i' => false, 'sup' => false, 'sub' => false, 'href' => '']];
+        if ($articleUrl !== '') {
+            $footerLeftRuns[] = ['text' => ' | ', 'b' => false, 'i' => false, 'sup' => false, 'sub' => false, 'href' => ''];
+            $footerLeftRuns[] = [
+                'text' => $articleUrl,
+                'b' => false,
+                'i' => false,
+                'sup' => false,
+                'sub' => false,
+                'href' => preg_match('#^https?://#i', $articleUrl) ? $articleUrl : '',
+            ];
+        }
 
         $x = self::MARGIN_L;
         $w = $this->contentWidth();
@@ -1347,7 +1415,7 @@ class PdfGenerator
             $pageNum = $i + 1;
             $this->drawLine($x, $ruleY, $x + $w, $ruleY, [0.78, 0.82, 0.87], 0.55, $i);
             $this->drawSingleLineRuns(
-                [['text' => $leftTop, 'b' => false, 'i' => false, 'sup' => false, 'sub' => false]],
+                $footerLeftRuns,
                 $x,
                 $ruleY + 11.0,
                 7.6,
@@ -1424,31 +1492,48 @@ class PdfGenerator
     }
 
     /**
-     * Parse safe inline HTML (`<b>`, `<strong>`, `<i>`, `<em>`, `<sup>`, `<sub>`) into styled runs.
+     * Parse safe inline HTML (`<b>`, `<strong>`, `<i>`, `<em>`, `<sup>`, `<sub>`, `<a href="...">`)
+     * into styled runs, automatically attaching full-URI `href` links to plain-text URLs and DOIs
+     * so wrapped multi-line links remain 100% clickable in PDF viewers.
      *
-     * @return array<int, array{text:string, b:bool, i:bool, sup:bool, sub:bool}>
+     * @return array<int, array{text:string, b:bool, i:bool, sup:bool, sub:bool, href:string}>
      */
     public static function parseInlineRuns(string $html): array
     {
         $clean = str_replace(["\r\n", "\r"], "\n", $html);
         $clean = (string) preg_replace('#<br\s*/?>#i', ' ', $clean);
-        $parts = preg_split('#(</?(?:b|strong|i|em|sup|sub)\b[^>]*>)#i', $clean, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        $parts = preg_split('#(</?(?:a|b|strong|i|em|sup|sub)\b[^>]*>)#i', $clean, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
         if (!is_array($parts)) {
-            return [['text' => self::decodeEntities($clean), 'b' => false, 'i' => false, 'sup' => false, 'sub' => false]];
+            return self::expandPlainTextWithAutoLinks(self::decodeEntities($clean), false, false, false, false, '');
         }
 
         $bDepth = 0;
         $iDepth = 0;
         $supDepth = 0;
         $subDepth = 0;
+        $hrefStack = [];
         $runs = [];
 
         foreach ($parts as $part) {
-            if (preg_match('#^<(/?)(b|strong|i|em|sup|sub)\b[^>]*>$#i', $part, $m)) {
+            if (preg_match('#^<(/?)(a|b|strong|i|em|sup|sub)\b([^>]*)>$#i', $part, $m)) {
                 $closing = ($m[1] === '/');
                 $tag = strtolower($m[2]);
+                $attrs = (string) ($m[3] ?? '');
                 $delta = $closing ? -1 : 1;
-                if ($tag === 'b' || $tag === 'strong') {
+                if ($tag === 'a') {
+                    if ($closing) {
+                        array_pop($hrefStack);
+                    } else {
+                        $hrefVal = '';
+                        if (preg_match('#\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\')#i', $attrs, $hm)) {
+                            $cand = trim(self::decodeEntities((string) ($hm[1] !== '' ? $hm[1] : ($hm[2] ?? ''))));
+                            if (preg_match('#^(?:https?://|mailto:)#i', $cand)) {
+                                $hrefVal = $cand;
+                            }
+                        }
+                        $hrefStack[] = $hrefVal;
+                    }
+                } elseif ($tag === 'b' || $tag === 'strong') {
                     $bDepth = max(0, $bDepth + $delta);
                 } elseif ($tag === 'i' || $tag === 'em') {
                     $iDepth = max(0, $iDepth + $delta);
@@ -1465,26 +1550,123 @@ class PdfGenerator
             if ($txt === '') {
                 continue;
             }
-            $runs[] = [
-                'text' => $txt,
-                'b' => ($bDepth > 0),
-                'i' => ($iDepth > 0),
-                'sup' => ($supDepth > 0),
-                'sub' => ($subDepth > 0),
-            ];
+
+            $activeHref = !empty($hrefStack) ? (string) end($hrefStack) : '';
+            $expanded = self::expandPlainTextWithAutoLinks(
+                $txt,
+                $bDepth > 0,
+                $iDepth > 0,
+                $supDepth > 0,
+                $subDepth > 0,
+                $activeHref
+            );
+            foreach ($expanded as $er) {
+                $runs[] = $er;
+            }
         }
 
         return $runs;
     }
 
     /**
-     * Wrap styled runs into visual lines fitting $maxWidth.
+     * Auto-detect full HTTP(S) URLs and `doi:10.xxxx/...` inside plain text segments (when not already
+     * inside an explicit `<a href>`) and strip trailing sentence punctuation cleanly.
      *
-     * @return array<int, array<int, array{text:string, b:bool, i:bool, sup:bool, sub:bool}>>
+     * @return array<int, array{text:string, b:bool, i:bool, sup:bool, sub:bool, href:string}>
+     */
+    private static function expandPlainTextWithAutoLinks(
+        string $txt,
+        bool $b,
+        bool $i,
+        bool $sup,
+        bool $sub,
+        string $existingHref
+    ): array {
+        if ($existingHref !== '' || (stripos($txt, 'http://') === false && stripos($txt, 'https://') === false && stripos($txt, 'doi:') === false)) {
+            return [[
+                'text' => $txt,
+                'b' => $b,
+                'i' => $i,
+                'sup' => $sup,
+                'sub' => $sub,
+                'href' => $existingHref,
+            ]];
+        }
+
+        $pattern = '/(https?:\/\/[^\s<>"]+|\bdoi:\s*10\.\d{4,9}\/[^\s<>"]+)/i';
+        $chunks = preg_split($pattern, $txt, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        if (!is_array($chunks)) {
+            return [['text' => $txt, 'b' => $b, 'i' => $i, 'sup' => $sup, 'sub' => $sub, 'href' => '']];
+        }
+
+        $out = [];
+        foreach ($chunks as $chunk) {
+            if (preg_match('/^(https?:\/\/\S+)$/i', $chunk)) {
+                [$cleanUrl, $trail] = self::splitTrailingUrlPunctuation($chunk);
+                if ($cleanUrl !== '') {
+                    $out[] = ['text' => $cleanUrl, 'b' => $b, 'i' => $i, 'sup' => $sup, 'sub' => $sub, 'href' => $cleanUrl];
+                }
+                if ($trail !== '') {
+                    $out[] = ['text' => $trail, 'b' => $b, 'i' => $i, 'sup' => $sup, 'sub' => $sub, 'href' => ''];
+                }
+            } elseif (preg_match('/^(doi:\s*)(10\.\d{4,9}\/\S+)$/i', $chunk, $dm)) {
+                [$cleanDoi, $trail] = self::splitTrailingUrlPunctuation($dm[2]);
+                if ($cleanDoi !== '') {
+                    $out[] = [
+                        'text' => $dm[1] . $cleanDoi,
+                        'b' => $b,
+                        'i' => $i,
+                        'sup' => $sup,
+                        'sub' => $sub,
+                        'href' => 'https://doi.org/' . $cleanDoi,
+                    ];
+                }
+                if ($trail !== '') {
+                    $out[] = ['text' => $trail, 'b' => $b, 'i' => $i, 'sup' => $sup, 'sub' => $sub, 'href' => ''];
+                }
+            } else {
+                $out[] = ['text' => $chunk, 'b' => $b, 'i' => $i, 'sup' => $sup, 'sub' => $sub, 'href' => ''];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Separate trailing sentence punctuation (e.g., `.`, `,`, `;`, `)`, `]`) from a matched URL/DOI.
+     *
+     * @return array{0:string, 1:string}
+     */
+    private static function splitTrailingUrlPunctuation(string $raw): array
+    {
+        $url = $raw;
+        $trail = '';
+        while ($url !== '') {
+            $last = substr($url, -1);
+            if (in_array($last, ['.', ',', ';', ':', '!', '?', ']', '}', "'", '"'], true)) {
+                $trail = $last . $trail;
+                $url = substr($url, 0, -1);
+                continue;
+            }
+            if ($last === ')' && substr_count($url, ')') > substr_count($url, '(')) {
+                $trail = ')' . $trail;
+                $url = substr($url, 0, -1);
+                continue;
+            }
+            break;
+        }
+        return [$url, $trail];
+    }
+
+    /**
+     * Wrap styled runs into visual lines fitting $maxWidth, breaking long URLs cleanly at slash/delimiter
+     * boundaries while preserving the complete `href` URI on every wrapped line segment.
+     *
+     * @return array<int, array<int, array{text:string, space:bool, b:bool, i:bool, sup:bool, sub:bool, href:string}>>
      */
     private function wrapRuns(array $runs, float $maxWidth, float $fontSize): array
     {
-        // Tokenize into words & whitespace while preserving inline style flags
+        // Tokenize into words & whitespace while preserving inline style flags + full href URI
         $tokens = [];
         foreach ($runs as $run) {
             $pieces = preg_split('/(\s+)/u', $run['text'], -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
@@ -1495,10 +1677,11 @@ class PdfGenerator
                 $tokens[] = [
                     'text' => $piece,
                     'space' => (trim($piece) === ''),
-                    'b' => $run['b'],
-                    'i' => $run['i'],
-                    'sup' => $run['sup'],
-                    'sub' => $run['sub'],
+                    'b' => !empty($run['b']),
+                    'i' => !empty($run['i']),
+                    'sup' => !empty($run['sup']),
+                    'sub' => !empty($run['sub']),
+                    'href' => (string) ($run['href'] ?? ''),
                 ];
             }
         }
@@ -1527,38 +1710,66 @@ class PdfGenerator
                 $curW = 0.0;
             }
 
-            // Hard-break an extra-long single token (such as a long URL/DOI) so it never overflows
+            // Smart-break an extra-long single token (such as a URL/DOI): prefer slash/delimiter boundaries
+            // before falling back to character-level breaks; preserve full `href` on every segment.
             if (!$tok['space'] && $tw > $maxWidth) {
-                $chars = preg_split('//u', $tok['text'], -1, PREG_SPLIT_NO_EMPTY);
-                if (is_array($chars)) {
-                    $buf = '';
-                    $bufW = 0.0;
-                    foreach ($chars as $ch) {
-                        $subTok = $tok;
-                        $subTok['text'] = $ch;
-                        $cw = $this->measureSingleRunWidth($subTok, $fontSize);
-                        if ($buf !== '' && ($curW + $bufW + $cw) > $maxWidth) {
-                            $chunk = $tok;
-                            $chunk['text'] = $buf;
-                            $current[] = $chunk;
-                            $lines[] = $current;
-                            $current = [];
-                            $curW = 0.0;
-                            $buf = $ch;
-                            $bufW = $cw;
-                        } else {
-                            $buf .= $ch;
-                            $bufW += $cw;
-                        }
-                    }
-                    if ($buf !== '') {
+                $segments = preg_split('/(?<=[\/?&=#_-])/u', $tok['text'], -1, PREG_SPLIT_NO_EMPTY);
+                if (!is_array($segments) || empty($segments)) {
+                    $segments = [$tok['text']];
+                }
+                $buf = '';
+                $bufW = 0.0;
+                foreach ($segments as $segStr) {
+                    $segTok = $tok;
+                    $segTok['text'] = $segStr;
+                    $segW = $this->measureSingleRunWidth($segTok, $fontSize);
+
+                    if ($buf !== '' && ($curW + $bufW + $segW) > $maxWidth) {
                         $chunk = $tok;
                         $chunk['text'] = $buf;
                         $current[] = $chunk;
-                        $curW += $bufW;
+                        $lines[] = $current;
+                        $current = [];
+                        $curW = 0.0;
+                        $buf = '';
+                        $bufW = 0.0;
                     }
-                    continue;
+
+                    if ($segW > $maxWidth) {
+                        // Individual segment alone exceeds column width: fall back to character-level split
+                        $chars = preg_split('//u', $segStr, -1, PREG_SPLIT_NO_EMPTY);
+                        if (is_array($chars)) {
+                            foreach ($chars as $ch) {
+                                $chTok = $tok;
+                                $chTok['text'] = $ch;
+                                $cw = $this->measureSingleRunWidth($chTok, $fontSize);
+                                if ($buf !== '' && ($curW + $bufW + $cw) > $maxWidth) {
+                                    $chunk = $tok;
+                                    $chunk['text'] = $buf;
+                                    $current[] = $chunk;
+                                    $lines[] = $current;
+                                    $current = [];
+                                    $curW = 0.0;
+                                    $buf = $ch;
+                                    $bufW = $cw;
+                                } else {
+                                    $buf .= $ch;
+                                    $bufW += $cw;
+                                }
+                            }
+                        }
+                    } else {
+                        $buf .= $segStr;
+                        $bufW += $segW;
+                    }
                 }
+                if ($buf !== '') {
+                    $chunk = $tok;
+                    $chunk['text'] = $buf;
+                    $current[] = $chunk;
+                    $curW += $bufW;
+                }
+                continue;
             }
 
             $current[] = $tok;
@@ -1611,9 +1822,19 @@ class PdfGenerator
 
         $curX = $startX;
         $pdfBaseY = $this->pdfY($baselineY);
-        $cmds = [sprintf('q %.3f %.3f %.3f rg', $rgb[0], $rgb[1], $rgb[2])];
+        $linkRgb = [0.043, 0.345, 0.565];
+        $activeRgb = $rgb;
+        $cmds = [sprintf('q %.3f %.3f %.3f rg', $activeRgb[0], $activeRgb[1], $activeRgb[2])];
 
         foreach ($lineRuns as $run) {
+            $href = trim((string) ($run['href'] ?? ''));
+            $desiredRgb = ($href !== '') ? $linkRgb : $rgb;
+            if ($desiredRgb !== $activeRgb) {
+                $activeRgb = $desiredRgb;
+                $cmds[] = sprintf('%.3f %.3f %.3f rg', $activeRgb[0], $activeRgb[1], $activeRgb[2]);
+            }
+
+            $runStartX = $curX;
             $segs = self::segmentUtf8ForPdfFonts((string) $run['text'], !empty($run['b']), !empty($run['i']), !empty($run['sup']), !empty($run['sub']));
             foreach ($segs as $seg) {
                 $effSize = ($seg['sup'] || $seg['sub']) ? ($fontSize * 0.68) : $fontSize;
@@ -1629,6 +1850,18 @@ class PdfGenerator
                 );
                 $curX += $this->measurePdfSegmentWidth($seg['bytes'], $seg['font'], $effSize);
             }
+
+            if ($href !== '' && $curX > $runStartX) {
+                $this->addLinkAnnotation(
+                    $runStartX,
+                    $pdfBaseY - ($fontSize * 0.25),
+                    $curX,
+                    $pdfBaseY + ($fontSize * 0.90),
+                    $href,
+                    $pageIndex
+                );
+            }
+
             if (!empty($run['space']) && $extraSpace > 0.0) {
                 $curX += $extraSpace;
             }
@@ -1920,7 +2153,7 @@ class PdfGenerator
         $resDict .= ' >>';
 
         $pageIds = [];
-        foreach ($this->pages as $stream) {
+        foreach ($this->pages as $pIdx => $stream) {
             $contentId = $alloc();
             $pageId = $alloc();
             $pageIds[] = $pageId;
@@ -1932,13 +2165,30 @@ class PdfGenerator
                 $objects[$contentId] = '<< /Length ' . strlen($stream) . " >>\nstream\n" . $stream . "\nendstream";
             }
 
+            $annotRefs = [];
+            foreach ((array) ($this->pageAnnotations[$pIdx] ?? []) as $ann) {
+                $annotId = $alloc();
+                $escapedUri = self::escapePdfBytes((string) $ann['uri']);
+                $objects[$annotId] = sprintf(
+                    '<< /Type /Annot /Subtype /Link /Rect [%.2f %.2f %.2f %.2f] /Border [0 0 0] /A << /Type /Action /S /URI /URI (%s) >> >>',
+                    (float) $ann['x1'],
+                    (float) $ann['y1'],
+                    (float) $ann['x2'],
+                    (float) $ann['y2'],
+                    $escapedUri
+                );
+                $annotRefs[] = $annotId . ' 0 R';
+            }
+            $annotsPart = !empty($annotRefs) ? (' /Annots [ ' . implode(' ', $annotRefs) . ' ]') : '';
+
             $objects[$pageId] = sprintf(
-                '<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] /Resources %s /Contents %d 0 R >>',
+                '<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] /Resources %s /Contents %d 0 R%s >>',
                 $pagesId,
                 self::PAGE_W,
                 self::PAGE_H,
                 $resDict,
-                $contentId
+                $contentId,
+                $annotsPart
             );
         }
 

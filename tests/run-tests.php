@@ -2454,7 +2454,7 @@ $pdfSampleArticle28 = [
     'footer_issue_line' => 'Volume 3 Nomor 3, Juli-September 2026',
     'article_url' => 'https://kisiberkelanjutan.com/index.php/smk/article/view/99',
     'doi' => '10.5281/zenodo.9999999',
-    'citation' => 'Rafiq, A., et al. (2026). Kisi Berkelanjutan: Sains Medis dan Kesehatan, 3(3), e99.',
+    'citation' => 'Rafiq, A., et al. (2026). Kisi Berkelanjutan: Sains Medis dan Kesehatan, 3(3), e99. https://kisiberkelanjutan.com/index.php/smk/article/view/19',
     'review_editor' => 'Dr. Hikmawati (Poltekkes Kemenkes Kendari)',
     'funding' => 'None',
     'competing_interests' => 'The authors have declared that no competing interests exist.',
@@ -2529,6 +2529,21 @@ assertTrue(
         && strpos($pdfBytes28, "\nxref\n") !== false
         && strpos($pdfBytes28, '%%EOF') !== false,
     'PdfGenerator builtin engine renders multi-page vector PDF 1.4 with master logos, tables, figures, Symbol math, and valid xref table'
+);
+
+$citationLinkHits28 = substr_count($pdfBytes28, '/URI (https://kisiberkelanjutan.com/index.php/smk/article/view/19)');
+$doiLinkHits28 = substr_count($pdfBytes28, '/URI (https://doi.org/10.5281/zenodo.9999999)');
+$ccLinkHits28 = substr_count($pdfBytes28, '/URI (https://creativecommons.org/licenses/by-sa/4.0/)');
+$footerLinkHits28 = substr_count($pdfBytes28, '/URI (https://kisiberkelanjutan.com/index.php/smk/article/view/99)');
+assertTrue(
+    strpos($pdfBytes28, '/Subtype /Link') !== false
+        && strpos($pdfBytes28, '/Annots [') !== false
+        && $citationLinkHits28 >= 2
+        && strpos($pdfBytes28, '/URI (https://kisiberkelanjutan.com/index.php/smk/art)') === false
+        && $doiLinkHits28 >= 1
+        && $ccLinkHits28 >= 1
+        && $footerLinkHits28 >= 2,
+    'PdfGenerator emits unbroken full-URI PDF /Link annotations across every wrapped Citation URL line, DOI, CC BY-SA 4.0 license, and page footers'
 );
 
 assertTrue(
