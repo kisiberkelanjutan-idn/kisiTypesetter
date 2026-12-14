@@ -2549,7 +2549,8 @@ assertTrue(
 assertTrue(
     strpos($handlerLatestSrc2, 'public function generatePdf(') !== false
         && strpos($handlerLatestSrc2, 'PdfGenerator::generate(') !== false
-        && strpos($handlerLatestSrc2, 'Repo::submissionFile()->delete($oldSf)') !== false
+        && strpos($handlerLatestSrc2, 'Repo::submissionFile()->edit($existingSf,') !== false
+        && strpos($handlerLatestSrc2, 'Repo::submissionFile()->delete(') === false
         && strpos($handlerLatestSrc2, "'kisiZenodo', 'publishDoiJson'") !== false
         && strpos($handlerLatestSrc2, 'function resolveSubmissionZenodoStatus(') !== false
         && strpos($studioViewOnlySrc, "downloadGeneratedFile('generatePdf')") !== false
@@ -2561,7 +2562,7 @@ assertTrue(
             && strpos($zenodoHandlerSrc, "'publishDoiJson'") !== false
             && strpos($zenodoHandlerSrc, 'syncPublishedMetadata(') !== false
         )),
-    'Studio wires PDF export, PDF Galley overwrite, and post-Galley 1-click Permanent Zenodo DOI confirmation via kisiZenodo/publishDoiJson'
+    'Studio wires PDF export, metrics-safe in-place PDF Galley revision overwrite, and post-Galley 1-click Permanent Zenodo DOI confirmation via kisiZenodo/publishDoiJson'
 );
 
 if ($failures > 0) {

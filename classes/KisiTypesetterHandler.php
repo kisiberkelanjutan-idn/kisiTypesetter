@@ -1604,9 +1604,11 @@ class KisiTypesetterHandler extends Handler
 
     /**
      * Helper to attach a file as a Publication Galley in OJS 3.4 / 3.5.
-     * When $overwriteExistingFile is true (default for PDF/XML Galleys), reuses any existing matching
-     * Galley (including any existing PDF Galley by label or PDF mimetype) and removes the superseded
-     * proof SubmissionFile so the new file cleanly overwrites the old one.
+     * When $overwriteExistingFile is true (default for PDF/XML Galleys) and an existing Galley
+     * already has a linked SubmissionFile, updates that SubmissionFile IN-PLACE via
+     * `Repo::submissionFile()->edit($oldSf, ['fileId' => $fileId, ...])` (OJS's native "Change File"
+     * revision flow). This preserves BOTH `galley_id` (`representation_id`) AND `submission_file_id`
+     * so historical COUNTER R5 download metrics (`metrics_submission`) are NEVER cascaded/deleted!
      */
     protected function attachFileToOjsGalley(
         $submission,
@@ -1692,34 +1694,45 @@ class KisiTypesetterHandler extends Handler
             $galleyId = (int) Repo::galley()->add($galley);
         }
 
-        // Create SubmissionFile linked to this Galley
-        $submissionFile = Repo::submissionFile()->newDataObject();
-        $submissionFile->setData('submissionId', $submissionId);
-        $submissionFile->setData('fileId', $fileId);
-        $submissionFile->setData('fileStage', SubmissionFile::SUBMISSION_FILE_PROOF);
-        $submissionFile->setData('genreId', $genreId);
-        $submissionFile->setData('name', [$locale => $displayFileName]);
-        $submissionFile->setData('assocType', PKPApplication::ASSOC_TYPE_REPRESENTATION);
-        $submissionFile->setData('assocId', $galleyId);
-        $submissionFile->setData('uploaderUserId', (int) $request->getUser()->getId());
-
-        $submissionFileId = (int) Repo::submissionFile()->add($submissionFile);
-
-        // Link submissionFileId back to Galley
-        $galleyObj = Repo::galley()->get($galleyId);
-        if ($galleyObj) {
-            Repo::galley()->edit($galleyObj, ['submissionFileId' => $submissionFileId]);
-        }
-
-        // Remove superseded proof file from this Galley so old PDF/XML does not linger alongside the replacement
-        if ($overwriteExistingFile && $oldSubmissionFileId > 0 && $oldSubmissionFileId !== $submissionFileId) {
+        // Preferred OJS 3.5 metrics-safe path: update existing SubmissionFile IN-PLACE (keeps the exact
+        // same submission_file_id & representation_id so `metrics_submission` download statistics stay 100% intact)
+        $updatedInPlace = false;
+        if ($overwriteExistingFile && $oldSubmissionFileId > 0) {
             try {
-                $oldSf = Repo::submissionFile()->get($oldSubmissionFileId);
-                if ($oldSf && (int) $oldSf->getData('submissionId') === $submissionId) {
-                    Repo::submissionFile()->delete($oldSf);
+                $existingSf = Repo::submissionFile()->get($oldSubmissionFileId);
+                if ($existingSf && (int) $existingSf->getData('submissionId') === $submissionId) {
+                    $updatedNames = (array) ($existingSf->getData('name') ?? []);
+                    $updatedNames[$locale] = $displayFileName;
+                    Repo::submissionFile()->edit($existingSf, [
+                        'fileId' => $fileId,
+                        'name' => $updatedNames,
+                        'uploaderUserId' => (int) $request->getUser()->getId(),
+                    ]);
+                    $updatedInPlace = true;
                 }
             } catch (\Throwable $e) {
-                // Non-fatal: the Galley already points to the new submissionFileId
+                $updatedInPlace = false;
+            }
+        }
+
+        if (!$updatedInPlace) {
+            // Create SubmissionFile linked to this Galley (new Galley or previously empty Galley)
+            $submissionFile = Repo::submissionFile()->newDataObject();
+            $submissionFile->setData('submissionId', $submissionId);
+            $submissionFile->setData('fileId', $fileId);
+            $submissionFile->setData('fileStage', SubmissionFile::SUBMISSION_FILE_PROOF);
+            $submissionFile->setData('genreId', $genreId);
+            $submissionFile->setData('name', [$locale => $displayFileName]);
+            $submissionFile->setData('assocType', PKPApplication::ASSOC_TYPE_REPRESENTATION);
+            $submissionFile->setData('assocId', $galleyId);
+            $submissionFile->setData('uploaderUserId', (int) $request->getUser()->getId());
+
+            $submissionFileId = (int) Repo::submissionFile()->add($submissionFile);
+
+            // Link submissionFileId back to Galley (never deleting any previous SubmissionFile so download metrics stay preserved)
+            $galleyObj = Repo::galley()->get($galleyId);
+            if ($galleyObj) {
+                Repo::galley()->edit($galleyObj, ['submissionFileId' => $submissionFileId]);
             }
         }
 
