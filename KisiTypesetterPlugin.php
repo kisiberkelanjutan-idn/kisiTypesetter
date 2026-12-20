@@ -371,9 +371,32 @@ HTML;
         }
 
         $escapedUrl = htmlspecialchars($studioUrl, ENT_QUOTES, 'UTF-8');
+        $pluginAssetsUrl = rtrim((string) $request->getBaseUrl(), '/') . '/' . ltrim((string) $this->getPluginPath(), '/') . '/resources';
+        $prodJsPath = $this->getPluginPath() . '/resources/js/workflow-production-shortcut.js';
+        $prodJsVer = is_file($prodJsPath) ? (string) filemtime($prodJsPath) : '1';
+        $prodJsRawUrl = $pluginAssetsUrl . '/js/workflow-production-shortcut.js?v=' . rawurlencode($prodJsVer);
+        $prodJsUrl = htmlspecialchars($prodJsRawUrl, ENT_QUOTES, 'UTF-8');
+        $workflowConfigJson = json_encode([
+            'studioUrl' => $studioUrl,
+            'buttonLabel' => 'KisiTypesetter Studio',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
+
+        if (method_exists($templateMgr, 'addJavaScript')) {
+            $templateMgr->addJavaScript(
+                'kisiTypesetterWorkflowConfig',
+                'window.KisiTypesetterWorkflowConfig = ' . $workflowConfigJson . ';',
+                ['inline' => true, 'contexts' => 'backend', 'priority' => 90]
+            );
+            $templateMgr->addJavaScript(
+                'kisiTypesetterWorkflowProductionShortcut',
+                $prodJsRawUrl,
+                ['contexts' => 'backend', 'priority' => 100]
+            );
+        }
 
         $script = <<<HTML
 <script>
+window.KisiTypesetterWorkflowConfig = {$workflowConfigJson};
 (function() {
     if (document.getElementById('kisi-typesetter-fab')) return;
     function resolveTypesetterUrl(baseUrl) {
@@ -404,6 +427,7 @@ HTML;
     });
 })();
 </script>
+<script src="{$prodJsUrl}" defer></script>
 HTML;
 
         $existingHeader = (string) $templateMgr->getTemplateVars('additionalHeadData');

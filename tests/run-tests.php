@@ -2534,6 +2534,7 @@ assertTrue(
 $citationLinkHits28 = substr_count($pdfBytes28, '/URI (https://kisiberkelanjutan.com/index.php/smk/article/view/19)');
 $doiLinkHits28 = substr_count($pdfBytes28, '/URI (https://doi.org/10.5281/zenodo.9999999)');
 $ccLinkHits28 = substr_count($pdfBytes28, '/URI (https://creativecommons.org/licenses/by-sa/4.0/)');
+$sdgsLinkHits28 = substr_count($pdfBytes28, '/URI (https://kisiberkelanjutan.com/index.php/smk/catalog/category/sdgs)');
 $footerLinkHits28 = substr_count($pdfBytes28, '/URI (https://kisiberkelanjutan.com/index.php/smk/article/view/99)');
 assertTrue(
     strpos($pdfBytes28, '/Subtype /Link') !== false
@@ -2542,8 +2543,9 @@ assertTrue(
         && strpos($pdfBytes28, '/URI (https://kisiberkelanjutan.com/index.php/smk/art)') === false
         && $doiLinkHits28 >= 1
         && $ccLinkHits28 >= 1
+        && $sdgsLinkHits28 >= 1
         && $footerLinkHits28 >= 2,
-    'PdfGenerator emits unbroken full-URI PDF /Link annotations across every wrapped Citation URL line, DOI, CC BY-SA 4.0 license, and page footers'
+    'PdfGenerator emits unbroken full-URI PDF /Link annotations across SDGs logo, every wrapped Citation URL line, DOI, CC BY-SA 4.0 license, and page footers'
 );
 
 assertTrue(
@@ -2563,6 +2565,23 @@ assertTrue(
             && strpos($zenodoHandlerSrc, 'syncPublishedMetadata(') !== false
         )),
     'Studio wires PDF export, metrics-safe in-place PDF Galley revision overwrite, and post-Galley 1-click Permanent Zenodo DOI confirmation via kisiZenodo/publishDoiJson'
+);
+
+// 29. Production Workflow "KisiTypesetter Studio" action button directly above "Schedule For Publication"
+$prodShortcutJsPath = $root . '/resources/js/workflow-production-shortcut.js';
+$prodShortcutJs = is_file($prodShortcutJsPath) ? (string) file_get_contents($prodShortcutJsPath) : '';
+assertTrue(
+    $prodShortcutJs !== ''
+        && strpos($pluginMainSrc27, 'workflow-production-shortcut.js') !== false
+        && strpos($pluginMainSrc27, 'KisiTypesetterWorkflowConfig') !== false
+        && strpos($pluginMainSrc27, "'buttonLabel' => 'KisiTypesetter Studio'") !== false
+        && strpos($prodShortcutJs, 'kisi-typesetter-production-btn') !== false
+        && strpos($prodShortcutJs, 'schedule for publication') !== false
+        && strpos($prodShortcutJs, 'workflow_5') !== false
+        && strpos($prodShortcutJs, 'removeExistingShortcut') !== false
+        && strpos($prodShortcutJs, 'insertBefore') !== false
+        && strpos($prodShortcutJs, 'innerHTML') === false,
+    'KisiTypesetterPlugin injects Production-only KisiTypesetter Studio button directly above Schedule For Publication without innerHTML'
 );
 
 if ($failures > 0) {

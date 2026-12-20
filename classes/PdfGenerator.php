@@ -57,6 +57,9 @@ class PdfGenerator
     /** @var array<string, mixed> Normalized article metadata */
     private array $articleData = [];
 
+    /** Official SDGs collections link attached to the front-matter SDGs logo */
+    private const SDGS_CATALOG_URL = 'https://kisiberkelanjutan.com/index.php/smk/catalog/category/sdgs';
+
     /**
      * Generate a publication-ready PDF file using the Hybrid engine.
      *
@@ -645,6 +648,18 @@ class PdfGenerator
             $rowTop = $sideY;
             if ($sdgLogo !== null) {
                 $this->drawImage($sdgLogo, $sidebarX, $rowTop, 42.0, 42.0, $startPage);
+                $sdgsUrl = trim((string) ($data['sdgs_catalog_url'] ?? self::SDGS_CATALOG_URL));
+                if ($sdgsUrl === '' || !preg_match('#^https?://#i', $sdgsUrl)) {
+                    $sdgsUrl = self::SDGS_CATALOG_URL;
+                }
+                $this->addLinkAnnotation(
+                    $sidebarX,
+                    $this->pdfY($rowTop + 42.0),
+                    $sidebarX + 42.0,
+                    $this->pdfY($rowTop),
+                    $sdgsUrl,
+                    $startPage
+                );
             }
             if ($oaIcon !== null) {
                 $oaX = $sdgLogo !== null ? ($sidebarX + 48.0) : $sidebarX;
