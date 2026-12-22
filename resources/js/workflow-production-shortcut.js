@@ -67,7 +67,6 @@
             '  display: inline-flex;',
             '  align-items: center;',
             '  justify-content: center;',
-            '  gap: 7px;',
             '  min-height: 36px;',
             '  padding: 0.5rem 1rem;',
             '  border-radius: 4px;',
@@ -95,11 +94,6 @@
             '}',
             '#' + BTN_ID + ':focus-visible {',
             '  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #0f766e;',
-            '}',
-            '#' + BTN_ID + ' svg {',
-            '  width: 15px;',
-            '  height: 15px;',
-            '  flex-shrink: 0;',
             '}'
         ].join('\n');
         (document.head || document.documentElement).appendChild(styleEl);
@@ -265,6 +259,23 @@
         return false;
     }
 
+    function hasOwnBoxPaddingOrBorder(el) {
+        if (!el) {
+            return false;
+        }
+        var cs = window.getComputedStyle(el);
+        if (!cs) {
+            return false;
+        }
+        var pTop = parseFloat(cs.paddingTop) || 0;
+        var pLeft = parseFloat(cs.paddingLeft) || 0;
+        var pRight = parseFloat(cs.paddingRight) || 0;
+        var pBottom = parseFloat(cs.paddingBottom) || 0;
+        var bBottom = parseFloat(cs.borderBottomWidth) || 0;
+        var bTop = parseFloat(cs.borderTopWidth) || 0;
+        return (pTop > 0 || pLeft > 0 || pRight > 0 || pBottom > 0 || bBottom > 0 || bTop > 0);
+    }
+
     function resolveInsertionPoint(anchorBtn) {
         var parent = anchorBtn ? anchorBtn.parentElement : null;
         if (!parent) {
@@ -288,9 +299,10 @@
             }
         }
 
-        // If OJS wraps each sidebar button in its own wrapper div inside a vertical flex/grid stack,
-        // insert our wrapper directly before the button's wrapper div so spacing matches all siblings.
-        if (otherActionSiblings === 0 && parent.parentElement && parent.tagName === 'DIV') {
+        // Only step up to grandparent when `parent` is a bare unpadded single-button wrapper inside a
+        // vertical action stack; if `parent` has its own section padding/border (as in OJS 3.5's
+        // Production action panel), stay inside `parent` so both buttons stay strictly aligned!
+        if (otherActionSiblings === 0 && parent.parentElement && parent.tagName === 'DIV' && !hasOwnBoxPaddingOrBorder(parent)) {
             var grand = parent.parentElement;
             if (grand.querySelectorAll('button, a').length >= 2) {
                 return { container: grand, beforeNode: parent, wrapperTag: 'div' };
@@ -315,41 +327,7 @@
         link.id = BTN_ID;
         link.href = href;
         link.title = 'Buka KisiTypesetter Studio untuk naskah ini';
-
-        var svgNS = 'http://www.w3.org/2000/svg';
-        var svg = document.createElementNS(svgNS, 'svg');
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('fill', 'none');
-        svg.setAttribute('stroke', 'currentColor');
-        svg.setAttribute('stroke-width', '2');
-        svg.setAttribute('stroke-linecap', 'round');
-        svg.setAttribute('stroke-linejoin', 'round');
-        svg.setAttribute('aria-hidden', 'true');
-
-        var p1 = document.createElementNS(svgNS, 'path');
-        p1.setAttribute('d', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z');
-        var p2 = document.createElementNS(svgNS, 'polyline');
-        p2.setAttribute('points', '14 2 14 8 20 8');
-        var p3 = document.createElementNS(svgNS, 'line');
-        p3.setAttribute('x1', '16');
-        p3.setAttribute('y1', '13');
-        p3.setAttribute('x2', '8');
-        p3.setAttribute('y2', '13');
-        var p4 = document.createElementNS(svgNS, 'line');
-        p4.setAttribute('x1', '16');
-        p4.setAttribute('y1', '17');
-        p4.setAttribute('x2', '8');
-        p4.setAttribute('y2', '17');
-        svg.appendChild(p1);
-        svg.appendChild(p2);
-        svg.appendChild(p3);
-        svg.appendChild(p4);
-
-        var labelSpan = document.createElement('span');
-        labelSpan.textContent = String(cfg.buttonLabel || 'KisiTypesetter Studio');
-
-        link.appendChild(svg);
-        link.appendChild(labelSpan);
+        link.textContent = String(cfg.buttonLabel || 'KisiTypesetter Studio');
 
         link.addEventListener('click', function () {
             var latestScope = getActiveWorkflowScope();
@@ -362,6 +340,57 @@
 
         wrap.appendChild(link);
         return wrap;
+    }
+
+    function applyAnchorGeometry(wrap, btn, anchorBtn, container, needsGap) {
+        if (!wrap || !btn || !anchorBtn || !container) {
+            return;
+        }
+        var anchorRect = anchorBtn.getBoundingClientRect();
+        var containerRect = container.getBoundingClientRect();
+        var anchorStyle = window.getComputedStyle(anchorBtn);
+        var containerStyle = window.getComputedStyle(container);
+
+        var padL = containerStyle ? (parseFloat(containerStyle.paddingLeft) || 0) : 0;
+        var padR = containerStyle ? (parseFloat(containerStyle.paddingRight) || 0) : 0;
+        var innerContainerW = Math.max(0, containerRect.width - padL - padR);
+        var isFullWidth = innerContainerW > 0 && anchorRect.width >= (innerContainerW * 0.94);
+
+        wrap.classList.toggle('kisi-prod-needs-gap', needsGap);
+        wrap.classList.toggle('kisi-prod-fullwidth', isFullWidth);
+
+        if (isFullWidth) {
+            btn.style.width = '100%';
+            btn.style.minWidth = '';
+        } else if (anchorRect.width > 80) {
+            var exactW = Math.round(anchorRect.width) + 'px';
+            btn.style.width = exactW;
+            btn.style.minWidth = exactW;
+        } else {
+            btn.style.width = '';
+            btn.style.minWidth = '';
+        }
+
+        if (anchorRect.height >= 28 && anchorRect.height <= 64) {
+            btn.style.minHeight = Math.round(anchorRect.height) + 'px';
+        }
+        if (anchorStyle) {
+            if (anchorStyle.borderRadius) {
+                btn.style.borderRadius = anchorStyle.borderRadius;
+            }
+            if (anchorStyle.fontSize) {
+                btn.style.fontSize = anchorStyle.fontSize;
+            }
+            if (anchorStyle.fontWeight) {
+                btn.style.fontWeight = anchorStyle.fontWeight;
+            }
+            if (anchorStyle.lineHeight && anchorStyle.lineHeight !== 'normal') {
+                btn.style.lineHeight = anchorStyle.lineHeight;
+            }
+            // Mirror horizontal alignment offset if the anchor button is centered or indented
+            var anchorOffsetLeft = Math.round(anchorRect.left - (containerRect.left + padL));
+            wrap.style.marginLeft = (anchorOffsetLeft > 1 && !isFullWidth) ? (anchorOffsetLeft + 'px') : '0px';
+        }
     }
 
     function syncProductionShortcut() {
@@ -388,13 +417,9 @@
 
         var existingWrap = document.getElementById(WRAP_ID);
         var containerStyle = window.getComputedStyle(point.container);
+        var isFlexOrGrid = containerStyle && (containerStyle.display.indexOf('flex') !== -1 || containerStyle.display.indexOf('grid') !== -1);
         var rowGap = containerStyle ? String(containerStyle.rowGap || containerStyle.gap || '') : '';
-        var needsGap = (!rowGap || rowGap === 'normal' || rowGap === '0px');
-
-        var anchorRect = match.button.getBoundingClientRect();
-        var containerRect = point.container.getBoundingClientRect();
-        var isFullWidth = containerRect.width > 0 && anchorRect.width >= (containerRect.width * 0.92);
-        var minWidthPx = (!isFullWidth && anchorRect.width > 120) ? Math.round(anchorRect.width) : 0;
+        var needsGap = (!isFlexOrGrid || !rowGap || rowGap === 'normal' || rowGap === '0px');
 
         if (existingWrap && existingWrap.tagName.toLowerCase() !== point.wrapperTag) {
             removeExistingShortcut();
@@ -403,29 +428,20 @@
 
         if (existingWrap) {
             var existingBtn = document.getElementById(BTN_ID);
-            if (existingBtn) {
-                if (existingBtn.getAttribute('href') !== targetHref) {
-                    existingBtn.setAttribute('href', targetHref);
-                }
-                existingBtn.style.minWidth = minWidthPx > 0 ? (minWidthPx + 'px') : '';
+            if (existingBtn && existingBtn.getAttribute('href') !== targetHref) {
+                existingBtn.setAttribute('href', targetHref);
             }
-            existingWrap.classList.toggle('kisi-prod-needs-gap', needsGap);
-            existingWrap.classList.toggle('kisi-prod-fullwidth', isFullWidth);
-            if (existingWrap.parentElement === point.container && existingWrap.nextElementSibling === point.beforeNode) {
-                return;
+            if (existingWrap.parentElement !== point.container || existingWrap.nextElementSibling !== point.beforeNode) {
+                point.container.insertBefore(existingWrap, point.beforeNode);
             }
-            point.container.insertBefore(existingWrap, point.beforeNode);
+            applyAnchorGeometry(existingWrap, existingBtn, match.button, point.container, needsGap);
             return;
         }
 
         var wrap = createStudioShortcutElement(targetHref, point.wrapperTag);
         var newBtn = wrap.querySelector('#' + BTN_ID);
-        if (newBtn && minWidthPx > 0) {
-            newBtn.style.minWidth = minWidthPx + 'px';
-        }
-        wrap.classList.toggle('kisi-prod-needs-gap', needsGap);
-        wrap.classList.toggle('kisi-prod-fullwidth', isFullWidth);
         point.container.insertBefore(wrap, point.beforeNode);
+        applyAnchorGeometry(wrap, newBtn, match.button, point.container, needsGap);
     }
 
     function scheduleSync() {

@@ -2580,8 +2580,11 @@ assertTrue(
         && strpos($prodShortcutJs, 'workflow_5') !== false
         && strpos($prodShortcutJs, 'removeExistingShortcut') !== false
         && strpos($prodShortcutJs, 'insertBefore') !== false
+        && strpos($prodShortcutJs, 'hasOwnBoxPaddingOrBorder') !== false
+        && strpos($prodShortcutJs, 'applyAnchorGeometry') !== false
+        && strpos($prodShortcutJs, 'createElementNS') === false
         && strpos($prodShortcutJs, 'innerHTML') === false,
-    'KisiTypesetterPlugin injects Production-only KisiTypesetter Studio button directly above Schedule For Publication without innerHTML'
+    'KisiTypesetterPlugin injects icon-free Production-only KisiTypesetter Studio button cleanly aligned above Schedule For Publication without innerHTML'
 );
 
 // 30. End-to-end Symbol Preservation Regression Suite (<, >, &, <=, >=, Greek, Word PUA/Symbol/<w:sym>/<m:oMath>, XML control bytes)
