@@ -1078,6 +1078,226 @@ class LanguageAuditor
     }
 
     /**
+     * Map of legacy Adobe/Microsoft Symbol font byte codes (0x20..0xFF) to standard Unicode symbols.
+     * Used to decode Word `<w:sym w:font="Symbol"/>`, `<w:rFonts w:ascii="Symbol"/>` runs, and
+     * Private Use Area (U+F020..U+F0FF) characters pasted from Microsoft Word or PDFs.
+     *
+     * @return array<int, string>
+     */
+    private static function getSymbolFontByteMap(): array
+    {
+        static $map = [
+            0x20 => ' ',
+            0x22 => "\u{2200}", // ∀
+            0x24 => "\u{2203}", // ∃
+            0x27 => "\u{220B}", // ∋
+            0x2A => "\u{2217}", // ∗
+            0x2D => "\u{2212}", // −
+            0x40 => "\u{2245}", // ≅
+            // Uppercase Greek (0x41..0x5A)
+            0x41 => "\u{0391}", 0x42 => "\u{0392}", 0x43 => "\u{03A7}", 0x44 => "\u{0394}",
+            0x45 => "\u{0395}", 0x46 => "\u{03A6}", 0x47 => "\u{0393}", 0x48 => "\u{0397}",
+            0x49 => "\u{0399}", 0x4A => "\u{03D1}", 0x4B => "\u{039A}", 0x4C => "\u{039B}",
+            0x4D => "\u{039C}", 0x4E => "\u{039D}", 0x4F => "\u{039F}", 0x50 => "\u{03A0}",
+            0x51 => "\u{0398}", 0x52 => "\u{03A1}", 0x53 => "\u{03A3}", 0x54 => "\u{03A4}",
+            0x55 => "\u{03A5}", 0x56 => "\u{03C2}", 0x57 => "\u{03A9}", 0x58 => "\u{039E}",
+            0x59 => "\u{03A8}", 0x5A => "\u{0396}",
+            0x5C => "\u{2234}", // ∴
+            0x5E => "\u{22A5}", // ⊥
+            0x60 => "\u{203E}", // ‾
+            // Lowercase Greek (0x61..0x7A)
+            0x61 => "\u{03B1}", 0x62 => "\u{03B2}", 0x63 => "\u{03C7}", 0x64 => "\u{03B4}",
+            0x65 => "\u{03B5}", 0x66 => "\u{03C6}", 0x67 => "\u{03B3}", 0x68 => "\u{03B7}",
+            0x69 => "\u{03B9}", 0x6A => "\u{03D5}", 0x6B => "\u{03BA}", 0x6C => "\u{03BB}",
+            0x6D => "\u{03BC}", 0x6E => "\u{03BD}", 0x6F => "\u{03BF}", 0x70 => "\u{03C0}",
+            0x71 => "\u{03B8}", 0x72 => "\u{03C1}", 0x73 => "\u{03C3}", 0x74 => "\u{03C4}",
+            0x75 => "\u{03C5}", 0x76 => "\u{03D6}", 0x77 => "\u{03C9}", 0x78 => "\u{03BE}",
+            0x79 => "\u{03C8}", 0x7A => "\u{03B6}",
+            0x7E => "\u{223C}", // ∼
+            // Extended Math, Arrows & Operators (0xA0..0xFE)
+            0xA0 => "\u{20AC}", // €
+            0xA1 => "\u{03D2}", // ϒ
+            0xA2 => "\u{2032}", // ′
+            0xA3 => "\u{2264}", // ≤
+            0xA4 => "\u{2044}", // ⁄
+            0xA5 => "\u{221E}", // ∞
+            0xA6 => "\u{0192}", // ƒ
+            0xAB => "\u{2194}", // ↔
+            0xAC => "\u{2190}", // ←
+            0xAD => "\u{2191}", // ↑
+            0xAE => "\u{2192}", // →
+            0xAF => "\u{2193}", // ↓
+            0xB0 => "\u{00B0}", // °
+            0xB1 => "\u{00B1}", // ±
+            0xB2 => "\u{2033}", // ″
+            0xB3 => "\u{2265}", // ≥
+            0xB4 => "\u{00D7}", // ×
+            0xB5 => "\u{221D}", // ∝
+            0xB6 => "\u{2202}", // ∂
+            0xB7 => "\u{2022}", // •
+            0xB8 => "\u{00F7}", // ÷
+            0xB9 => "\u{2260}", // ≠
+            0xBA => "\u{2261}", // ≡
+            0xBB => "\u{2248}", // ≈
+            0xBC => "\u{2026}", // …
+            0xC4 => "\u{2297}", // ⊗
+            0xC5 => "\u{2295}", // ⊕
+            0xC6 => "\u{2205}", // ∅
+            0xC7 => "\u{2229}", // ∩
+            0xC8 => "\u{222A}", // ∪
+            0xC9 => "\u{2283}", // ⊃
+            0xCA => "\u{2287}", // ⊇
+            0xCB => "\u{2284}", // ⊄
+            0xCC => "\u{2282}", // ⊂
+            0xCD => "\u{2286}", // ⊆
+            0xCE => "\u{2208}", // ∈
+            0xCF => "\u{2209}", // ∉
+            0xD0 => "\u{2220}", // ∠
+            0xD1 => "\u{2207}", // ∇
+            0xD2 => "\u{00AE}", // ®
+            0xD3 => "\u{00A9}", // ©
+            0xD4 => "\u{2122}", // ™
+            0xD5 => "\u{220F}", // ∏
+            0xD6 => "\u{221A}", // √
+            0xD7 => "\u{22C5}", // ⋅
+            0xD8 => "\u{00AC}", // ¬
+            0xD9 => "\u{2227}", // ∧
+            0xDA => "\u{2228}", // ∨
+            0xDB => "\u{21D4}", // ⇔
+            0xDC => "\u{21D0}", // ⇐
+            0xDD => "\u{21D1}", // ⇑
+            0xDE => "\u{21D2}", // ⇒
+            0xDF => "\u{21D3}", // ⇓
+            0xE5 => "\u{2211}", // ∑
+            0xF2 => "\u{222B}", // ∫
+        ];
+        return $map;
+    }
+
+    /**
+     * Decode a string rendered in the legacy Microsoft/Adobe `Symbol` font into standard Unicode.
+     */
+    public static function decodeSymbolFontString(string $text): string
+    {
+        if ($text === '') {
+            return '';
+        }
+        $clean = self::sanitizeXmlUtf8Text($text);
+        $map = self::getSymbolFontByteMap();
+        $chars = preg_split('//u', $clean, -1, PREG_SPLIT_NO_EMPTY);
+        if (!is_array($chars)) {
+            return $clean;
+        }
+        $out = '';
+        foreach ($chars as $ch) {
+            $cp = mb_ord($ch, 'UTF-8');
+            if ($cp >= 0xF020 && $cp <= 0xF0FF) {
+                $byte = $cp & 0xFF;
+                $out .= $map[$byte] ?? (($byte >= 0x20 && $byte <= 0x7E) ? chr($byte) : '');
+            } elseif ($cp >= 0x20 && $cp <= 0xFF && isset($map[$cp])) {
+                $out .= $map[$cp];
+            } else {
+                $out .= $ch;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Repair invalid UTF-8 sequences, decode Word Private-Use-Area Symbol characters (U+F020..U+F0FF)
+     * into standard Unicode symbols, replace vertical-tab/form-feed with spaces, and strip XML 1.0
+     * illegal control characters so DOMDocument/Word/JATS/PCRE never truncate or corrupt text.
+     */
+    public static function sanitizeXmlUtf8Text(string $text): string
+    {
+        if ($text === '') {
+            return '';
+        }
+
+        // 1. Repair invalid UTF-8 byte sequences so PCRE /u and DOMDocument never fail silently
+        if (function_exists('mb_check_encoding') && !mb_check_encoding($text, 'UTF-8')) {
+            if (function_exists('mb_scrub')) {
+                $scrubbed = @mb_scrub($text, 'UTF-8');
+                if (is_string($scrubbed)) {
+                    $text = $scrubbed;
+                }
+            } elseif (function_exists('iconv')) {
+                $conv = @iconv('UTF-8', 'UTF-8//IGNORE', $text);
+                if (is_string($conv)) {
+                    $text = $conv;
+                }
+            }
+        }
+
+        // 2. Decode Microsoft Word Private Use Area Symbol-font characters (U+F020..U+F0FF)
+        if (strpos($text, "\xEF\x80") !== false || strpos($text, "\xEF\x81") !== false || strpos($text, "\xEF\x82") !== false || strpos($text, "\xEF\x83") !== false) {
+            $map = self::getSymbolFontByteMap();
+            $decoded = preg_replace_callback('/[\x{F020}-\x{F0FF}]/u', static function (array $m) use ($map): string {
+                $byte = mb_ord($m[0], 'UTF-8') & 0xFF;
+                if (isset($map[$byte])) {
+                    return $map[$byte];
+                }
+                if ($byte >= 0x20 && $byte <= 0x7E) {
+                    return chr($byte);
+                }
+                return '';
+            }, $text);
+            if (is_string($decoded)) {
+                $text = $decoded;
+            }
+        }
+
+        // 3. Convert vertical tab (\x0B) & form feed (\x0C) to space so adjacent words stay separated
+        $text = str_replace(["\x0B", "\x0C"], ' ', $text);
+
+        // 4. Strip XML 1.0 illegal control chars (\x00-\x08, \x0E-\x1F) and non-characters (U+FFFE, U+FFFF)
+        $cleaned = preg_replace('/[\x00-\x08\x0E-\x1F]|\x{FFFE}|\x{FFFF}/u', '', $text);
+        if (is_string($cleaned)) {
+            $text = $cleaned;
+        } else {
+            $text = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $text);
+        }
+
+        return $text;
+    }
+
+    /**
+     * Strip real HTML/XML markup tags and comments without ever truncating literal comparison
+     * expressions such as `p<0,05`, `<60 tahun`, `Hb <11 g/dL`, `IMT <18,5`, or `x <a dan y > z`.
+     */
+    public static function stripHtmlTagsSafely(string $html): string
+    {
+        if ($html === '' || strpos($html, '<') === false) {
+            return $html;
+        }
+
+        $out = self::sanitizeXmlUtf8Text($html);
+
+        // Remove HTML comments and embedded <script>/<style> blocks safely
+        $r = preg_replace('/<!--[\s\S]*?-->/u', '', $out);
+        if (is_string($r)) {
+            $out = $r;
+        }
+        $r = preg_replace('#<\s*(script|style)\b(?:\s+[^<>]*)?>[\s\S]*?<\s*/\s*\1\s*>#iu', ' ', $out);
+        if (is_string($r)) {
+            $out = $r;
+        }
+
+        // Strip only genuine HTML/XML tags:
+        // - closing tags: </tag>
+        // - bare or self-closing tags: <tag>, <tag/>
+        // - opening tags with valid key=value attributes: <a href="...">, <span class="x">, <p style="...">
+        $tagNames = 'a|abbr|acronym|address|article|aside|b|bdi|bdo|big|blockquote|body|br|button|caption|center|cite|code|col|colgroup|data|dd|del|details|dfn|div|dl|dt|em|ext-link|fig|figcaption|figure|font|footer|h[1-6]|head|header|hr|html|i|iframe|img|input|ins|italic|kbd|label|legend|li|link|main|mark|meta|mixed-citation|nav|noscript|ol|p|pre|q|rp|rt|ruby|s|samp|script|sec|section|select|small|span|strike|strong|style|sub|summary|sup|table|table-wrap|tbody|td|textarea|tfoot|th|thead|time|title|tr|tt|u|ul|var|wbr|xref|bold';
+        $pattern = '#<\s*(?:/\s*(?:' . $tagNames . ')\s*|(?:' . $tagNames . ')(?:\s+[a-zA-Z_:][\w:.-]*\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))*\s*/?)>#iu';
+        $r = preg_replace($pattern, '', $out);
+        if (is_string($r)) {
+            $out = $r;
+        }
+
+        return $out;
+    }
+
+    /**
      * Strictly normalize paragraph text so no consecutive spaces (>= 2 spaces, tabs, NBSP, or newlines) remain.
      */
     public static function normalizeParagraphSpacing(string $text): string
@@ -1085,9 +1305,16 @@ class LanguageAuditor
         if ($text === '') {
             return '';
         }
-        $clean = preg_replace('/[\t\r\n\x{00A0}\x{1680}\x{2000}-\x{200B}\x{202F}\x{205F}\x{3000}]+/u', ' ', $text);
-        $clean = preg_replace('/ {2,}/', ' ', (string) $clean);
-        return trim((string) $clean);
+        $clean = self::sanitizeXmlUtf8Text($text);
+        $step1 = preg_replace('/[\t\r\n\x{00A0}\x{1680}\x{2000}-\x{200B}\x{202F}\x{205F}\x{3000}]+/u', ' ', $clean);
+        if (is_string($step1)) {
+            $clean = $step1;
+        }
+        $step2 = preg_replace('/ {2,}/', ' ', $clean);
+        if (is_string($step2)) {
+            $clean = $step2;
+        }
+        return trim($clean);
     }
 
     /**
@@ -1120,7 +1347,7 @@ class LanguageAuditor
             'sdgs_id', 'sdgs_en', 'citation', 'review_editor', 'received_date',
             'accepted_date', 'published_date', 'funding', 'competing_interests',
             'contributor_roles', 'corresponding_name', 'journal_title', 'journal_short_footer',
-            'footer_issue_line', 'retypeset_note',
+            'publisher_name', 'footer_issue_line', 'retypeset_note',
         ];
         foreach ($topKeys as $k) {
             if (isset($articleData[$k]) && is_string($articleData[$k])) {
@@ -1177,7 +1404,7 @@ class LanguageAuditor
                     if (is_string($blk)) {
                         $articleData['sections'][$secKey][$bIdx] = $normField($blk);
                     } elseif (is_array($blk)) {
-                        foreach (['text', 'caption', 'footnote'] as $bk) {
+                        foreach (['text', 'caption', 'footnote', 'alt', 'alt2'] as $bk) {
                             if (isset($blk[$bk]) && is_string($blk[$bk])) {
                                 $articleData['sections'][$secKey][$bIdx][$bk] = $normField($blk[$bk]);
                             }

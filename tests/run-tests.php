@@ -2584,6 +2584,203 @@ assertTrue(
     'KisiTypesetterPlugin injects Production-only KisiTypesetter Studio button directly above Schedule For Publication without innerHTML'
 );
 
+// 30. End-to-end Symbol Preservation Regression Suite (<, >, &, <=, >=, Greek, Word PUA/Symbol/<w:sym>/<m:oMath>, XML control bytes)
+$safeStripped30 = LanguageAuditor::stripHtmlTagsSafely('<p>Hasil uji menunjukkan nilai p<0,05, sehingga terdapat hubungan signifikan pada usia <60 tahun, kadar Hb <11 g/dL, dan kondisi x <a serta y > z.</p>');
+assertTrue(
+    strpos($safeStripped30, 'p<0,05, sehingga terdapat hubungan signifikan') !== false
+        && strpos($safeStripped30, 'usia <60 tahun') !== false
+        && strpos($safeStripped30, 'kadar Hb <11 g/dL') !== false
+        && strpos($safeStripped30, 'x <a serta y > z.') !== false
+        && strpos($safeStripped30, '<p>') === false
+        && strpos($safeStripped30, '</p>') === false,
+    'LanguageAuditor::stripHtmlTagsSafely removes HTML tags while preserving all text after literal < symbols'
+);
+
+$puaAndCtrl30 = LanguageAuditor::sanitizeXmlUtf8Text("Nilai \u{F061} = 0,05; p\x00 \u{F0A3} 0,05; IMT \u{F0B3} 25; 12,4 \u{F0B1} 2,1\x0Bdan \x1Fkalimat lanjutan tetap utuh.");
+assertTrue(
+    strpos($puaAndCtrl30, 'α = 0,05') !== false
+        && strpos($puaAndCtrl30, 'p ≤ 0,05') !== false
+        && strpos($puaAndCtrl30, 'IMT ≥ 25') !== false
+        && strpos($puaAndCtrl30, '12,4 ± 2,1 dan kalimat lanjutan tetap utuh.') !== false
+        && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $puaAndCtrl30) === 0,
+    'LanguageAuditor::sanitizeXmlUtf8Text decodes Word PUA Symbol chars and removes XML-illegal control bytes without losing text'
+);
+
+$symRuns30 = PdfGenerator::parseInlineRuns('Hasil <i>p</i><0,05, sehingga terdapat hubungan signifikan pada usia <60 tahun, Hb <11 g/dL, IMT <18,5 kg/m<sup>2</sup>, serta x <b dan y > 5.');
+$symJoined30 = implode('', array_map(static fn (array $r): string => (string) ($r['text'] ?? ''), $symRuns30));
+assertTrue(
+    strpos($symJoined30, 'p<0,05, sehingga terdapat hubungan signifikan') !== false
+        && strpos($symJoined30, 'usia <60 tahun') !== false
+        && strpos($symJoined30, 'Hb <11 g/dL') !== false
+        && strpos($symJoined30, 'IMT <18,5 kg/m2') !== false
+        && strpos($symJoined30, 'x <b dan y > 5.') !== false,
+    'PdfGenerator::parseInlineRuns never truncates trailing sentences after <0,05, <60, <11, or <b symbols'
+);
+
+// Synthetic Word XML test for <w:sym>, Symbol-font run, and <m:oMath> equation extraction
+$symWordXml30 = '<?xml version="1.0" encoding="UTF-8"?>'
+    . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">'
+    . '<w:body><w:p>'
+    . '<w:r><w:t xml:space="preserve">Taraf </w:t></w:r>'
+    . '<w:r><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr><w:t>a</w:t></w:r>'
+    . '<w:r><w:t xml:space="preserve"> = 0,05 dan p </w:t></w:r>'
+    . '<w:r><w:sym w:font="Symbol" w:char="F0A3"/></w:r>'
+    . '<w:r><w:t xml:space="preserve"> 0,05 serta </w:t></w:r>'
+    . '<m:oMath><m:r><m:t>Hb&lt;11 g/dL</m:t></m:r></m:oMath>'
+    . '<w:r><w:t xml:space="preserve"> kalimat penutup utuh.</w:t></w:r>'
+    . '</w:p></w:body></w:document>';
+$symWordDom30 = new \DOMDocument();
+$symWordDom30->loadXML($symWordXml30);
+$symWordXp30 = new \DOMXPath($symWordDom30);
+$symWordXp30->registerNamespace('w', DocxParser::NS_W);
+$symWordXp30->registerNamespace('m', DocxParser::NS_M);
+$symWordP30 = $symWordXp30->query('//w:p')->item(0);
+$extractedSymWord30 = ($symWordP30 instanceof \DOMElement) ? DocxParser::getElementText($symWordP30, $symWordXp30) : '';
+assertTrue(
+    strpos($extractedSymWord30, 'Taraf α = 0,05 dan p ≤ 0,05 serta Hb<11 g/dL kalimat penutup utuh.') !== false,
+    'DocxParser extracts Word Symbol-font runs, <w:sym>, and <m:oMath> equations intact with trailing text'
+);
+
+// End-to-end JATS XML, HTML Preview, DOCX, and Vector PDF output test with every hazardous symbol
+$symbolArticle30 = $pdfSampleArticle28;
+$symbolArticle30['submission_id'] = 130;
+$symbolArticle30['elocation_id'] = 'e130';
+$symbolArticle30['article_url'] = 'https://kisiberkelanjutan.com/index.php/smk/article/view/130?a=1&b=$1';
+$symbolArticle30['publisher_name'] = 'PT Karya & Inovasi Berkelanjutan';
+$symbolArticle30['funding'] = 'Hibah Riset & Inovasi Kesehatan (p<0,05)';
+$symbolArticle30['contributor_roles'] = 'AR (Conceptualization, Writing – Review & Editing), BS (Validation & Supervision).';
+$symbolArticle30['authors'][0]['affiliation'] = 'Department of Obstetrics & Gynecology, R&D Center, Kendari';
+$symbolArticle30['title_id'] = 'Analisis Kadar Hb <11 g/dL & IMT <18,5 kg/m<sup>2</sup> pada Ibu Hamil Usia <35 Tahun';
+$symbolArticle30['title_en'] = 'Analysis of Hb <11 g/dL & BMI <18.5 kg/m<sup>2</sup> in Pregnant Women Aged <35 Years';
+$symbolArticle30['abstract_id']['hasil'] = "Hasil uji statistik menunjukkan nilai p<0,05, sehingga terdapat hubungan signifikan pada usia <60 tahun dengan nilai \u{F063}² = 8,42 (\u{F061} = 0,05; p \u{F0A3} 0,05; 12,4 ± 2,1; 37℃; Δ = 1,5; Ω = 10).\x0BKesimpulan awal tetap terbaca.";
+$symbolArticle30['abstract_en']['results'] = 'Statistical testing showed p<0.05, confirming a significant association in adults <60 years with Hb <11 g/dL & BMI <18.5 kg/m<sup>2</sup> (α = 0.05; p ≤ 0.05).';
+$symbolArticle30['sections']['hasil'] = [
+    [
+        'type' => 'paragraph',
+        'text' => "Temuan menunjukkan nilai p<0,05, sehingga terdapat hubungan bermakna antara usia <60 tahun, kadar Hb <11 g/dL, serta suhu 37℃ & kelembapan >70%.\x1FKalimat setelah simbol kontrol dan perbandingan harus tetap terbaca sempurna.",
+    ],
+    [
+        'type' => 'table',
+        'caption' => 'Tabel 1. Distribusi Hb <11 g/dL & Analisis p<0,05 pada Kelompok Usia <60 Tahun',
+        'footnote' => 'Keterangan: p<0,05 & p ≤ 0,05 menunjukkan signifikansi pada α = 0,05 (R&D Unit).',
+        'rows' => [
+            [
+                ['text' => 'Variabel (Hb & IMT)', 'header' => true, 'colspan' => 1, 'rowspan' => 1, 'vmerge' => ''],
+                ['text' => 'n (%)', 'header' => true, 'colspan' => 1, 'rowspan' => 1, 'vmerge' => ''],
+                ['text' => 'p-value', 'header' => true, 'colspan' => 1, 'rowspan' => 1, 'vmerge' => ''],
+            ],
+            [
+                ['text' => 'Usia <60 tahun & Hb <11 g/dL', 'header' => false, 'colspan' => 1, 'rowspan' => 1, 'vmerge' => ''],
+                ['text' => '42 (35,0%)', 'header' => false, 'colspan' => 1, 'rowspan' => 1, 'vmerge' => ''],
+                ['text' => '<0,05 (signifikan)', 'header' => false, 'colspan' => 1, 'rowspan' => 1, 'vmerge' => ''],
+            ],
+        ],
+    ],
+];
+$symbolArticle30['referensi'] = [
+    'WHO & UNICEF. Guidelines for Hb <11 g/dL screening. Geneva: WHO; 2024. https://example.org/ref?x=1&y=2',
+];
+
+// 30a. JATS XML strict well-formedness & HTML digest check
+$jatsXml30 = JatsXmlGenerator::generate($symbolArticle30);
+$prevLibxml30 = libxml_use_internal_errors(true);
+libxml_clear_errors();
+$jatsCheckDom30 = new \DOMDocument('1.0', 'UTF-8');
+$jatsParsedOk30 = $jatsCheckDom30->loadXML($jatsXml30, LIBXML_NONET);
+$jatsLibxmlErrs30 = libxml_get_errors();
+libxml_clear_errors();
+libxml_use_internal_errors($prevLibxml30);
+$jatsHtml30 = JatsHtmlRenderer::renderFullTextHtml($jatsXml30, ['include_abstract' => true, 'form_language_mode' => 'bilingual']);
+assertTrue(
+    $jatsParsedOk30 === true
+        && empty($jatsLibxmlErrs30)
+        && strpos($jatsXml30, 'Review &amp; Editing') !== false
+        && strpos($jatsXml30, 'Obstetrics &amp; Gynecology, R&amp;D Center') !== false
+        && strpos($jatsXml30, 'Hibah Riset &amp; Inovasi Kesehatan') !== false
+        && strpos($jatsXml30, 'sehingga terdapat hubungan bermakna antara usia &lt;60 tahun') !== false
+        && strpos($jatsXml30, 'Kalimat setelah simbol kontrol dan perbandingan harus tetap terbaca sempurna.') !== false
+        && strpos($jatsHtml30, 'sehingga terdapat hubungan bermakna antara usia &lt;60 tahun') !== false
+        && strpos($jatsHtml30, 'Kalimat setelah simbol kontrol dan perbandingan harus tetap terbaca sempurna.') !== false
+        && strpos($jatsHtml30, '&lt;0,05 (signifikan)') !== false,
+    'JatsXmlGenerator and JatsHtmlRenderer emit strictly valid XML/HTML preserving all text after &, <, PUA symbols, and control bytes'
+);
+
+// 30b. DOCX strict XML validity & full trailing-text preservation
+$tmpDocx30 = sys_get_temp_dir() . '/kisi_test_sym_' . uniqid('', true) . '.docx';
+$docxOk30 = DocxGenerator::generate($symbolArticle30, $root . '/resources/master_template.docx', $tmpDocx30);
+$docxDocXml30 = '';
+$docxFooterXml30 = '';
+$docxFooterRels30 = '';
+if ($docxOk30 && is_file($tmpDocx30)) {
+    $z30 = new \ZipArchive();
+    if ($z30->open($tmpDocx30) === true) {
+        $docxDocXml30 = (string) $z30->getFromName(DocxParser::resolveZipEntryName($z30, 'word/document.xml'));
+        $docxFooterXml30 = (string) $z30->getFromName(DocxParser::resolveZipEntryName($z30, 'word/footer1.xml'));
+        $docxFooterRels30 = (string) $z30->getFromName(DocxParser::resolveZipEntryName($z30, 'word/_rels/footer1.xml.rels'));
+        $z30->close();
+    }
+}
+@unlink($tmpDocx30);
+$prevLibxml30b = libxml_use_internal_errors(true);
+libxml_clear_errors();
+$docxCheckDom30 = new \DOMDocument('1.0', 'UTF-8');
+$docxXmlOk30 = ($docxDocXml30 !== '') && $docxCheckDom30->loadXML($docxDocXml30, LIBXML_NONET);
+$docxFooterDom30 = new \DOMDocument('1.0', 'UTF-8');
+$docxFooterOk30 = ($docxFooterXml30 !== '') && $docxFooterDom30->loadXML($docxFooterXml30, LIBXML_NONET);
+$docxLibxmlErrs30 = libxml_get_errors();
+libxml_clear_errors();
+libxml_use_internal_errors($prevLibxml30b);
+assertTrue(
+    $docxOk30 && $docxXmlOk30 && $docxFooterOk30 && empty($docxLibxmlErrs30)
+        && strpos($docxDocXml30, 'sehingga terdapat hubungan bermakna antara usia &lt;60 tahun') !== false
+        && strpos($docxDocXml30, 'Kalimat setelah simbol kontrol dan perbandingan harus tetap terbaca sempurna.') !== false
+        && strpos($docxDocXml30, '&lt;0,05 (signifikan)') !== false
+        && strpos($docxDocXml30, 'Review &amp; Editing') !== false
+        && strpos($docxFooterXml30, 'a=1&amp;b=$1') !== false
+        && strpos($docxFooterRels30, 'a=1&amp;b=$1') !== false
+        && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $docxDocXml30) === 0,
+    'DocxGenerator emits strictly valid word/document.xml and footer XML preserving all symbols, &, <, $1 URLs, and trailing text'
+);
+
+// 30c. Vector PDF content-stream verification (decompress FlateDecode streams and confirm full trailing sentences)
+$tmpPdf30 = sys_get_temp_dir() . '/kisi_test_sym_' . uniqid('', true) . '.pdf';
+$pdfOut30 = PdfGenerator::generate($symbolArticle30, $root . '/resources/master_template.docx', $tmpPdf30, ['engine' => 'builtin']);
+$pdfBytes30 = is_file($tmpPdf30) ? (string) file_get_contents($tmpPdf30) : '';
+@unlink($tmpPdf30);
+$decompressedPdfText30 = '';
+if (preg_match_all('/\/FlateDecode\s+\/Length\s+\d+\s*>>\nstream\n(.*?)\nendstream/s', $pdfBytes30, $sm30)) {
+    foreach ($sm30[1] as $rawStream30) {
+        $inf30 = @gzuncompress($rawStream30);
+        if (is_string($inf30)) {
+            $decompressedPdfText30 .= "\n" . $inf30;
+        }
+    }
+}
+assertTrue(
+    !empty($pdfOut30['ok'])
+        && strpos($decompressedPdfText30, 'sehingga') !== false
+        && strpos($decompressedPdfText30, 'terdapat') !== false
+        && strpos($decompressedPdfText30, '<60') !== false
+        && strpos($decompressedPdfText30, '<11') !== false
+        && strpos($decompressedPdfText30, 'sempurna.') !== false
+        && strpos($decompressedPdfText30, '<0,05') !== false
+        && strpos($decompressedPdfText30, 'signifikan') !== false
+        && strpos($decompressedPdfText30, "37\xB0C") !== false
+        && strpos($decompressedPdfText30, '/F5') !== false,
+    'PdfGenerator preserves full trailing sentences after <0,05, <60, <11, 37℃, Greek, and math symbols in PDF content streams'
+);
+
+// 30d. Studio JS & template hardening checks
+assertTrue(
+    strpos($studioJsOnlySrc, 'function sanitizeStudioSymbolTextJs(') !== false
+        && strpos($studioJsOnlySrc, 'function decodeSymbolFontTextJs(') !== false
+        && strpos($studioJsOnlySrc, 'msEquation|m:oMath') !== false
+        && strpos($studioJsOnlySrc, 'text.replace(found, () => replacement)') !== false
+        && strpos($studioViewOnlySrc, 'JSON_INVALID_UTF8_SUBSTITUTE') !== false
+        && strpos($handlerLatestSrc2, 'LanguageAuditor::stripHtmlTagsSafely(') !== false,
+    'Studio JS editor, studioView.php, and KisiTypesetterHandler harden symbol sanitization, Word paste, and safe tag stripping'
+);
+
 if ($failures > 0) {
     fwrite(STDERR, "\nTotal test failures: {$failures}\n");
     exit(1);

@@ -434,7 +434,7 @@ $studioBootPayload = [
 </div>
 
 <script>
-window.KISI_STUDIO_BOOT = <?php echo json_encode($studioBootPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+window.KISI_STUDIO_BOOT = <?php echo json_encode($studioBootPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE); ?>;
 </script>
 <script src="<?php echo $esc(($pluginAssetsUrl ?? '') . '/js/studio-editor.js?v=' . ($studioJsVersion ?? '1')); ?>"></script>
 </body>

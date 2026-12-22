@@ -16,6 +16,7 @@ require_once __DIR__ . '/VancouverFormatter.php';
 
 use DOMDocument;
 use DOMElement;
+use DOMNode;
 use DOMXPath;
 use ZipArchive;
 
@@ -23,6 +24,7 @@ class DocxParser
 {
     public const NS_W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
     public const NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    public const NS_M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
     /**
      * Parse a .docx file into structured article data
@@ -98,6 +100,7 @@ class DocxParser
                 @$fDom->loadXML($fXml, LIBXML_NOENT | LIBXML_NONET);
                 $fXp = new DOMXPath($fDom);
                 $fXp->registerNamespace('w', self::NS_W);
+                $fXp->registerNamespace('m', self::NS_M);
                 foreach ($fXp->query('//w:p') as $fp) {
                     $ft = trim(self::getElementText($fp, $fXp));
                     if (preg_match('/^Volume\s+(\S+)\s+Nomor\s+(\S+)\s*,?\s*(.*)$/iu', $ft, $fm)) {
@@ -126,6 +129,7 @@ class DocxParser
         @$dom->loadXML($xmlContent, LIBXML_NOENT | LIBXML_NONET);
         $xpath = new DOMXPath($dom);
         $xpath->registerNamespace('w', self::NS_W);
+        $xpath->registerNamespace('m', self::NS_M);
 
         $body = $xpath->query('//w:body')->item(0);
         if (!$body) {
@@ -1154,6 +1158,80 @@ class DocxParser
     }
 
     /**
+     * Resolve text from a WordprocessingML or Office Math inline content node
+     * (`w:t`, `w:sym`, `m:t`, `w:noBreakHyphen`, `w:tab`), decoding legacy `Symbol` font
+     * runs and `<w:sym>` codepoints into standard Unicode so scientific symbols are never lost.
+     */
+    private static function resolveWordNodeText(DOMNode $node, ?DOMElement $run, DOMXPath $xpath): string
+    {
+        $ln = (string) $node->localName;
+        if ($ln === 'noBreakHyphen') {
+            return '-';
+        }
+        if ($ln === 'tab') {
+            return ' ';
+        }
+        if ($ln === 'sym' && $node instanceof DOMElement) {
+            $font = strtolower(trim($node->getAttributeNS(self::NS_W, 'font') ?: $node->getAttribute('w:font')));
+            $charHex = trim($node->getAttributeNS(self::NS_W, 'char') ?: $node->getAttribute('w:char'));
+            if ($charHex === '') {
+                return '';
+            }
+            $cp = hexdec($charHex);
+            if ($cp <= 0) {
+                return '';
+            }
+            if ($font === 'symbol' || ($cp >= 0xF020 && $cp <= 0xF0FF)) {
+                $byte = $cp & 0xFF;
+                $rawChar = ($byte >= 0x20 && $byte <= 0xFF) ? mb_chr(0xF000 + $byte, 'UTF-8') : '';
+                return is_string($rawChar) ? LanguageAuditor::decodeSymbolFontString($rawChar) : '';
+            }
+            $ch = function_exists('mb_chr') ? mb_chr($cp, 'UTF-8') : '';
+            return is_string($ch) ? LanguageAuditor::sanitizeXmlUtf8Text($ch) : '';
+        }
+
+        $raw = (string) $node->nodeValue;
+        if ($raw === '') {
+            return '';
+        }
+
+        if ($ln === 't' && $node->namespaceURI === self::NS_W && $run instanceof DOMElement) {
+            foreach ($xpath->query('./w:rPr/w:rFonts', $run) as $rf) {
+                if (!$rf instanceof DOMElement) {
+                    continue;
+                }
+                $asciiFont = strtolower(trim($rf->getAttributeNS(self::NS_W, 'ascii') ?: $rf->getAttribute('w:ascii')));
+                $hAnsiFont = strtolower(trim($rf->getAttributeNS(self::NS_W, 'hAnsi') ?: $rf->getAttribute('w:hAnsi')));
+                if ($asciiFont === 'symbol' || $hAnsiFont === 'symbol') {
+                    return LanguageAuditor::decodeSymbolFontString($raw);
+                }
+            }
+        }
+
+        return LanguageAuditor::sanitizeXmlUtf8Text($raw);
+    }
+
+    /**
+     * Query all inline text/symbol/equation nodes in document order (supporting `w:t`, `w:sym`, `m:t`, `w:noBreakHyphen`, `w:tab`).
+     */
+    private static function queryInlineTextNodes(DOMElement $el, DOMXPath $xpath, bool $includeBreaks = false): array
+    {
+        $xpath->registerNamespace('m', self::NS_M);
+        $expr = $includeBreaks
+            ? './/w:t | .//w:sym | .//m:t | .//w:noBreakHyphen | .//w:tab | .//w:br | .//w:cr'
+            : './/w:t | .//w:sym | .//m:t | .//w:noBreakHyphen | .//w:tab';
+        $list = $xpath->query($expr, $el);
+        if (!$list) {
+            return [];
+        }
+        $nodes = [];
+        foreach ($list as $n) {
+            $nodes[] = $n;
+        }
+        return $nodes;
+    }
+
+    /**
      * Extract text while preserving partial Word bold (<w:b/> / <w:bCs/>) as <b>...</b>,
      * partial Word italic runs (<w:i/> / <w:iCs/>) as <i>...</i>, and superscript/subscript
      * (<w:vertAlign w:val="superscript|subscript"/>) as <sup>...</sup> / <sub>...</sub>.
@@ -1168,7 +1246,7 @@ class DocxParser
         }
 
         $segments = [];
-        foreach ($xpath->query('.//w:t', $el) as $tNode) {
+        foreach (self::queryInlineTextNodes($el, $xpath, false) as $tNode) {
             $parent = $tNode->parentNode;
             $inFallback = false;
             $run = null;
@@ -1186,7 +1264,7 @@ class DocxParser
                 continue;
             }
 
-            $valStr = (string) $tNode->nodeValue;
+            $valStr = self::resolveWordNodeText($tNode, $run, $xpath);
             if ($valStr === '') {
                 continue;
             }
@@ -1317,27 +1395,34 @@ class DocxParser
     }
 
     /**
-     * Extract text from an element (ignoring fallback VML duplicates)
+     * Extract text from an element (ignoring fallback VML duplicates, decoding `<w:sym>` & `<m:oMath>` equations)
      */
     public static function getElementText(DOMElement $el, DOMXPath $xpath): string
     {
         $texts = [];
-        foreach ($xpath->query('.//w:t', $el) as $tNode) {
+        foreach (self::queryInlineTextNodes($el, $xpath, false) as $tNode) {
             // Skip if inside mc:Fallback to prevent duplicate text
             $parent = $tNode->parentNode;
             $inFallback = false;
+            $run = null;
             while ($parent && $parent !== $el) {
                 if ($parent->localName === 'Fallback') {
                     $inFallback = true;
                     break;
                 }
+                if ($run === null && $parent instanceof DOMElement && $parent->localName === 'r') {
+                    $run = $parent;
+                }
                 $parent = $parent->parentNode;
             }
             if (!$inFallback) {
-                $texts[] = $tNode->nodeValue;
+                $resolved = self::resolveWordNodeText($tNode, $run, $xpath);
+                if ($resolved !== '') {
+                    $texts[] = $resolved;
+                }
             }
         }
-        return implode('', $texts);
+        return LanguageAuditor::sanitizeXmlUtf8Text(implode('', $texts));
     }
 
     /**
@@ -1347,7 +1432,7 @@ class DocxParser
     {
         $lines = [];
         $buf = '';
-        foreach ($xpath->query('.//w:t | .//w:br | .//w:cr', $el) as $node) {
+        foreach (self::queryInlineTextNodes($el, $xpath, true) as $node) {
             $parent = $node->parentNode;
             $inFallback = false;
             $run = null;
@@ -1371,7 +1456,7 @@ class DocxParser
                 }
                 $buf = '';
             } else {
-                $txt = (string) $node->nodeValue;
+                $txt = self::resolveWordNodeText($node, $run, $xpath);
                 if ($txt !== '' && $run instanceof DOMElement) {
                     $vaVal = '';
                     foreach ($xpath->query('./w:rPr/w:vertAlign', $run) as $vaEl) {

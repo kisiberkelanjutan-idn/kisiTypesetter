@@ -1150,7 +1150,7 @@ class PdfGenerator
             foreach ((array) $row as $cell) {
                 $cs = max(1, (int) ($cell['colspan'] ?? 1));
                 if ($cs === 1 && $ci < $numCols) {
-                    $plainLen = mb_strlen(strip_tags((string) ($cell['text'] ?? '')), 'UTF-8');
+                    $plainLen = mb_strlen(LanguageAuditor::stripHtmlTagsSafely((string) ($cell['text'] ?? '')), 'UTF-8');
                     $colWeights[$ci] = max($colWeights[$ci], min(42.0, max(6.0, (float) $plainLen)));
                 }
                 $ci += $cs;
@@ -1515,11 +1515,16 @@ class PdfGenerator
      */
     public static function parseInlineRuns(string $html): array
     {
-        $clean = str_replace(["\r\n", "\r"], "\n", $html);
-        $clean = (string) preg_replace('#<br\s*/?>#i', ' ', $clean);
-        $parts = preg_split('#(</?(?:a|b|strong|i|em|sup|sub)\b[^>]*>)#i', $clean, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        $clean = LanguageAuditor::sanitizeXmlUtf8Text($html);
+        $clean = str_replace(["\r\n", "\r"], "\n", $clean);
+        $brReplaced = preg_replace('#<br\s*/?>#i', ' ', $clean);
+        if (is_string($brReplaced)) {
+            $clean = $brReplaced;
+        }
+        $tagTokenRx = '#(<\s*/?\s*(?:b|strong|i|em|sup|sub)\s*>|<\s*a\s+(?:[^<>]*?\s)?href\s*=\s*(?:"[^"]*"|\'[^\']*\')[^<>]*>|<\s*/\s*a\s*>)#i';
+        $parts = preg_split($tagTokenRx, $clean, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
         if (!is_array($parts)) {
-            return self::expandPlainTextWithAutoLinks(self::decodeEntities($clean), false, false, false, false, '');
+            return self::expandPlainTextWithAutoLinks(self::decodeEntities(LanguageAuditor::stripHtmlTagsSafely($clean)), false, false, false, false, '');
         }
 
         $bDepth = 0;
@@ -1530,38 +1535,46 @@ class PdfGenerator
         $runs = [];
 
         foreach ($parts as $part) {
-            if (preg_match('#^<(/?)(a|b|strong|i|em|sup|sub)\b([^>]*)>$#i', $part, $m)) {
+            if (preg_match('#^<\s*(/?)\s*(a|b|strong|i|em|sup|sub)(?:\s+([^<>]*))?\s*>$#i', $part, $m)) {
                 $closing = ($m[1] === '/');
                 $tag = strtolower($m[2]);
                 $attrs = (string) ($m[3] ?? '');
-                $delta = $closing ? -1 : 1;
-                if ($tag === 'a') {
-                    if ($closing) {
-                        array_pop($hrefStack);
-                    } else {
-                        $hrefVal = '';
-                        if (preg_match('#\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\')#i', $attrs, $hm)) {
-                            $cand = trim(self::decodeEntities((string) ($hm[1] !== '' ? $hm[1] : ($hm[2] ?? ''))));
-                            if (preg_match('#^(?:https?://|mailto:)#i', $cand)) {
-                                $hrefVal = $cand;
+                $isValidKnownTag = ($tag === 'a')
+                    ? ($closing ? (trim($attrs) === '') : (bool) preg_match('#\bhref\s*=\s*(?:"[^"]*"|\'[^\']*\')#i', $attrs))
+                    : (trim($attrs) === '');
+                if ($isValidKnownTag) {
+                    $delta = $closing ? -1 : 1;
+                    if ($tag === 'a') {
+                        if ($closing) {
+                            array_pop($hrefStack);
+                        } else {
+                            $hrefVal = '';
+                            if (preg_match('#\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\')#i', $attrs, $hm)) {
+                                $cand = trim(self::decodeEntities((string) ($hm[1] !== '' ? $hm[1] : ($hm[2] ?? ''))));
+                                if (preg_match('#^(?:https?://|mailto:)#i', $cand)) {
+                                    $hrefVal = $cand;
+                                }
                             }
+                            $hrefStack[] = $hrefVal;
                         }
-                        $hrefStack[] = $hrefVal;
+                    } elseif ($tag === 'b' || $tag === 'strong') {
+                        $bDepth = max(0, $bDepth + $delta);
+                    } elseif ($tag === 'i' || $tag === 'em') {
+                        $iDepth = max(0, $iDepth + $delta);
+                    } elseif ($tag === 'sup') {
+                        $supDepth = max(0, $supDepth + $delta);
+                    } elseif ($tag === 'sub') {
+                        $subDepth = max(0, $subDepth + $delta);
                     }
-                } elseif ($tag === 'b' || $tag === 'strong') {
-                    $bDepth = max(0, $bDepth + $delta);
-                } elseif ($tag === 'i' || $tag === 'em') {
-                    $iDepth = max(0, $iDepth + $delta);
-                } elseif ($tag === 'sup') {
-                    $supDepth = max(0, $supDepth + $delta);
-                } elseif ($tag === 'sub') {
-                    $subDepth = max(0, $subDepth + $delta);
+                    continue;
                 }
-                continue;
             }
 
-            $txt = self::decodeEntities(strip_tags($part));
-            $txt = (string) preg_replace('/[ \t\n]+/u', ' ', $txt);
+            $txt = self::decodeEntities(LanguageAuditor::stripHtmlTagsSafely($part));
+            $wsNorm = preg_replace('/[ \t\n]+/u', ' ', $txt);
+            if (is_string($wsNorm)) {
+                $txt = $wsNorm;
+            }
             if ($txt === '') {
                 continue;
             }
@@ -1930,6 +1943,8 @@ class PdfGenerator
      */
     private static function segmentUtf8ForPdfFonts(string $utf8, bool $bold, bool $italic, bool $sup, bool $sub): array
     {
+        $utf8 = LanguageAuditor::sanitizeXmlUtf8Text($utf8);
+
         $baseFont = $bold
             ? ($italic ? 'F4' : 'F2')
             : ($italic ? 'F3' : 'F1');
@@ -1948,16 +1963,26 @@ class PdfGenerator
         // Greek & Math characters mapped to standard PDF Core Font `Symbol` (/F5)
         static $symbolMap = [
             'α' => "\x61", 'β' => "\x62", 'χ' => "\x63", 'δ' => "\x64", 'ε' => "\x65",
-            'φ' => "\x66", 'γ' => "\x67", 'η' => "\x68", 'ι' => "\x69", 'κ' => "\x6B",
-            'λ' => "\x6C", 'μ' => "\x6D", 'ν' => "\x6E", 'π' => "\x70", 'θ' => "\x71",
-            'ρ' => "\x72", 'σ' => "\x73", 'τ' => "\x74", 'υ' => "\x75", 'ω' => "\x77",
-            'ξ' => "\x78", 'ψ' => "\x79", 'ζ' => "\x7A",
-            'Δ' => "\x44", 'Φ' => "\x46", 'Γ' => "\x47", 'Λ' => "\x4C", 'Π' => "\x50",
-            'Θ' => "\x51", 'Σ' => "\x53", 'Ω' => "\x57", 'Ψ' => "\x59",
-            '≤' => "\xA3", '∞' => "\xA5", '↔' => "\xAB", '←' => "\xAC", '↑' => "\xAD",
-            '→' => "\xAE", '↓' => "\xAF", '≥' => "\xB3", '∝' => "\xB5", '∂' => "\xB6",
-            '≠' => "\xB9", '≡' => "\xBA", '≈' => "\xBB", '∩' => "\xC7", '∪' => "\xC8",
-            '⊂' => "\xCC", '∈' => "\xCE", '∉' => "\xCF", '√' => "\xD6", '⇒' => "\xDE",
+            'ϵ' => "\x65", 'φ' => "\x66", 'ϕ' => "\x6A", 'γ' => "\x67", 'η' => "\x68",
+            'ι' => "\x69", 'κ' => "\x6B", 'λ' => "\x6C", 'μ' => "\x6D", 'ν' => "\x6E",
+            'ο' => "\x6F", 'π' => "\x70", 'ϖ' => "\x76", 'θ' => "\x71", 'ϑ' => "\x4A",
+            'ρ' => "\x72", 'σ' => "\x73", 'ς' => "\x56", 'τ' => "\x74", 'υ' => "\x75",
+            'ω' => "\x77", 'ξ' => "\x78", 'ψ' => "\x79", 'ζ' => "\x7A",
+            'Α' => "\x41", 'Β' => "\x42", 'Χ' => "\x43", 'Δ' => "\x44", 'Ε' => "\x45",
+            'Φ' => "\x46", 'Γ' => "\x47", 'Η' => "\x48", 'Ι' => "\x49", 'Κ' => "\x4B",
+            'Λ' => "\x4C", 'Μ' => "\x4D", 'Ν' => "\x4E", 'Ο' => "\x4F", 'Π' => "\x50",
+            'Θ' => "\x51", 'Ρ' => "\x52", 'Σ' => "\x53", 'Τ' => "\x54", 'Υ' => "\x55",
+            'Ω' => "\x57", 'Ξ' => "\x58", 'Ψ' => "\x59", 'Ζ' => "\x5A",
+            '∀' => "\x22", '∃' => "\x24", '∋' => "\x27", '∗' => "\x2A", '≅' => "\x40",
+            '∴' => "\x5C", '⊥' => "\x5E", '∼' => "\x7E", '′' => "\xA2", '≤' => "\xA3",
+            '⁄' => "\xA4", '∞' => "\xA5", '↔' => "\xAB", '←' => "\xAC", '↑' => "\xAD",
+            '→' => "\xAE", '↓' => "\xAF", '″' => "\xB2", '≥' => "\xB3", '∝' => "\xB5",
+            '∂' => "\xB6", '≠' => "\xB9", '≡' => "\xBA", '≈' => "\xBB", '⊗' => "\xC4",
+            '⊕' => "\xC5", '∅' => "\xC6", '∩' => "\xC7", '∪' => "\xC8", '⊃' => "\xC9",
+            '⊇' => "\xCA", '⊄' => "\xCB", '⊂' => "\xCC", '⊆' => "\xCD", '∈' => "\xCE",
+            '∉' => "\xCF", '∠' => "\xD0", '∇' => "\xD1", '∏' => "\xD5", '√' => "\xD6",
+            '⋅' => "\xD7", '∙' => "\xD7", '¬' => "\xD8", '∧' => "\xD9", '∨' => "\xDA",
+            '⇔' => "\xDB", '⇐' => "\xDC", '⇑' => "\xDD", '⇒' => "\xDE", '⇓' => "\xDF",
             '∑' => "\xE5", '∫' => "\xF2",
         ];
         // Common UTF-8 -> WinAnsi (CP1252) characters
@@ -1969,7 +1994,23 @@ class PdfGenerator
             "\u{203A}" => "\x9B", "\u{00A0}" => "\x20", "\u{00A9}" => "\xA9", "\u{00AE}" => "\xAE",
             "\u{00B0}" => "\xB0", "\u{00B1}" => "\xB1", "\u{00B5}" => "\xB5", "\u{00B7}" => "\xB7",
             "\u{00D7}" => "\xD7", "\u{00F7}" => "\xF7", "\u{00A7}" => "\xA7",
-            "\u{2212}" => "\x2D", "\u{2010}" => "\x2D", "\u{2011}" => "\x2D",
+            "\u{2212}" => "\x2D", "\u{2010}" => "\x2D", "\u{2011}" => "\x2D", "\u{2218}" => "\xB0",
+        ];
+        // Scientific & unit Unicode symbols without direct single-byte WinAnsi/Symbol slots
+        static $multiByteWinAnsiMap = [
+            "\u{2103}" => "\xB0C", // ℃ -> °C
+            "\u{2109}" => "\xB0F", // ℉ -> °F
+            "\u{226A}" => '<<',    // ≪
+            "\u{226B}" => '>>',    // ≫
+            "\u{2213}" => '-/+',   // ∓
+            "\u{2225}" => '||',    // ∥
+            "\u{2016}" => '||',    // ‖
+            "\u{2153}" => '1/3',   // ⅓
+            "\u{2154}" => '2/3',   // ⅔
+            "\u{2713}" => 'v',     // ✓
+            "\u{2714}" => 'v',     // ✔
+            "\u{2715}" => "\xD7",  // ✕ -> ×
+            "\u{2716}" => "\xD7",  // ✖ -> ×
         ];
 
         $chars = preg_split('//u', $utf8, -1, PREG_SPLIT_NO_EMPTY);
@@ -2002,6 +2043,10 @@ class PdfGenerator
             }
             if (isset($winAnsiMap[$ch])) {
                 $push($baseFont, $winAnsiMap[$ch], $sup, $sub);
+                continue;
+            }
+            if (isset($multiByteWinAnsiMap[$ch])) {
+                $push($baseFont, $multiByteWinAnsiMap[$ch], $sup, $sub);
                 continue;
             }
             if (isset($symbolMap[$ch])) {
@@ -2082,7 +2127,11 @@ class PdfGenerator
 
     private static function escapePdfBytes(string $bytes): string
     {
-        return str_replace(['\\', '(', ')', "\r", "\n"], ['\\\\', '\\(', '\\)', '\\r', '\\n'], $bytes);
+        $clean = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $bytes);
+        if (!is_string($clean)) {
+            $clean = $bytes;
+        }
+        return str_replace(['\\', '(', ')', "\r", "\n"], ['\\\\', '\\(', '\\)', '\\r', '\\n'], $clean);
     }
 
     private static function escInline(string $text): string
@@ -2213,7 +2262,7 @@ class PdfGenerator
 
         // Metadata /Info dictionary
         $infoId = $alloc();
-        $titleMeta = trim(strip_tags((string) ($this->articleData['title_en'] ?: ($this->articleData['title_id'] ?? 'Kisi Berkelanjutan Article'))));
+        $titleMeta = trim(LanguageAuditor::stripHtmlTagsSafely((string) ($this->articleData['title_en'] ?: ($this->articleData['title_id'] ?? 'Kisi Berkelanjutan Article'))));
         $authorNames = [];
         foreach ((array) ($this->articleData['authors'] ?? []) as $a) {
             $n = trim((string) ($a['name'] ?? ''));
@@ -2258,7 +2307,15 @@ class PdfGenerator
 
     private static function utf8ToWinAnsi(string $utf8): string
     {
-        $segs = self::segmentUtf8ForPdfFonts($utf8, false, false, false, false);
+        static $asciiFallback = [
+            '≤' => '<=', '≥' => '>=', '≠' => '!=', '≈' => '~=', '≡' => '===',
+            'α' => 'alpha', 'β' => 'beta', 'γ' => 'gamma', 'δ' => 'delta', 'χ' => 'chi',
+            'μ' => 'u', 'σ' => 'sigma', 'ω' => 'omega', 'π' => 'pi', 'Δ' => 'Delta',
+            'Σ' => 'Sigma', 'Ω' => 'Omega', '→' => '->', '←' => '<-', '↔' => '<->', '⇒' => '=>',
+            '∞' => 'inf', '√' => 'sqrt', '∑' => 'sum',
+        ];
+        $pre = strtr(LanguageAuditor::sanitizeXmlUtf8Text($utf8), $asciiFallback);
+        $segs = self::segmentUtf8ForPdfFonts($pre, false, false, false, false);
         $out = '';
         foreach ($segs as $seg) {
             $out .= ($seg['font'] === 'F5') ? '?' : $seg['bytes'];

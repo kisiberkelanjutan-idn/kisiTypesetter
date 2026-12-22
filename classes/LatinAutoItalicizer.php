@@ -552,6 +552,18 @@ class LatinAutoItalicizer
      * @param array<string, bool> $ignoreSet Lowercase author/reference proper nouns to leave un-italicized
      * @param string $contextMode 'body_prose' | 'metadata' | 'table_cell'
      */
+    private static function safePregReplace(string $pattern, string $replacement, string $subject): string
+    {
+        $res = @preg_replace($pattern, $replacement, $subject);
+        return is_string($res) ? $res : $subject;
+    }
+
+    private static function safePregReplaceCallback(string $pattern, callable $callback, string $subject): string
+    {
+        $res = @preg_replace_callback($pattern, $callback, $subject);
+        return is_string($res) ? $res : $subject;
+    }
+
     public static function formatText(
         string $text,
         string $lang = 'id',
@@ -559,6 +571,7 @@ class LatinAutoItalicizer
         array $ignoreSet = [],
         string $contextMode = 'body_prose'
     ): string {
+        $text = LanguageAuditor::sanitizeXmlUtf8Text($text);
         if (trim($text) === '') {
             return $text;
         }
@@ -567,25 +580,25 @@ class LatinAutoItalicizer
 
         // 1. Fix over-italicized taxonomic rank connectors inside existing <i>...</i> tags:
         //    e.g., "<i>Salmonella sp.</i>" -> "<i>Salmonella</i> sp."
-        $out = (string) preg_replace(
+        $out = self::safePregReplace(
             '#<i>\s*([A-Z][a-z]{2,}(?:\s+[a-z][a-z\-]{2,})?)\s+(spp?\.|var\.|subsp\.|ssp\.|serovar|biovar)\s+([a-z][a-z\-]{2,})\s*</i>#u',
             '<i>$1</i> $2 <i>$3</i>',
             $out
         );
-        $out = (string) preg_replace(
+        $out = self::safePregReplace(
             '#<i>\s*([A-Z][a-z]{2,})\s+(spp?\.)\s*</i>#u',
             '<i>$1</i> $2',
             $out
         );
 
         // 2. Unwrap universally roman abbreviations if accidentally italicized (e.g., i.e., vs., etc.)
-        $out = (string) preg_replace(
+        $out = self::safePregReplace(
             '#<i>\s*(e\.g\.|i\.e\.|vs\.?|etc\.|via)\s*</i>#iu',
             '$1',
             $out
         );
         if ($lang === 'en') {
-            $out = (string) preg_replace('#<i>\s*(et\s+al\.?)\s*</i>#iu', '$1', $out);
+            $out = self::safePregReplace('#<i>\s*(et\s+al\.?)\s*</i>#iu', '$1', $out);
         }
 
         // 3. Apply automatic italicization ONLY on segments outside existing <i>...</i> (and <sup>/<sub>) tags
@@ -619,6 +632,7 @@ class LatinAutoItalicizer
      */
     public static function normalizeInlineItalicTags(string $text): string
     {
+        $text = LanguageAuditor::sanitizeXmlUtf8Text($text);
         if (
             $text === ''
             || (stripos($text, '<i') === false && stripos($text, '<em') === false
@@ -628,9 +642,9 @@ class LatinAutoItalicizer
             return $text;
         }
 
-        $s = (string) preg_replace('#<\s*(/?)\s*em\s*>#iu', '<$1i>', $text);
-        $s = (string) preg_replace('#<\s*(/?)\s*strong\s*>#iu', '<$1b>', $s);
-        $s = (string) preg_replace('#<\s*(/?)\s*(i|b|sup|sub)\s*>#iu', '<$1$2>', $s);
+        $s = self::safePregReplace('#<\s*(/?)\s*em\s*>#iu', '<$1i>', $text);
+        $s = self::safePregReplace('#<\s*(/?)\s*strong\s*>#iu', '<$1b>', $s);
+        $s = self::safePregReplace('#<\s*(/?)\s*(i|b|sup|sub)\s*>#iu', '<$1$2>', $s);
 
         $segments = self::splitInlineStyleSegments($s);
         $clean = '';
@@ -663,13 +677,22 @@ class LatinAutoItalicizer
                     $core = '<b>' . $core . '</b>';
                 }
                 $clean .= $m[1] . $core . $m[3];
+            } else {
+                $core = $hasSub ? ('<sub>' . $t . '</sub>') : ($hasSup ? ('<sup>' . $t . '</sup>') : $t);
+                if ($seg['italic']) {
+                    $core = '<i>' . $core . '</i>';
+                }
+                if ($seg['bold']) {
+                    $core = '<b>' . $core . '</b>';
+                }
+                $clean .= $core;
             }
         }
 
-        $clean = (string) preg_replace('#</i>(\s*)<i>#u', '$1', $clean);
-        $clean = (string) preg_replace('#</b>(\s*)<b>#u', '$1', $clean);
-        $clean = (string) preg_replace('#</sup><sup>#u', '', $clean);
-        $clean = (string) preg_replace('#</sub><sub>#u', '', $clean);
+        $clean = self::safePregReplace('#</i>(\s*)<i>#u', '$1', $clean);
+        $clean = self::safePregReplace('#</b>(\s*)<b>#u', '$1', $clean);
+        $clean = self::safePregReplace('#</sup><sup>#u', '', $clean);
+        $clean = self::safePregReplace('#</sub><sub>#u', '', $clean);
         return $clean;
     }
 
@@ -686,7 +709,7 @@ class LatinAutoItalicizer
         ) {
             return $text;
         }
-        return (string) preg_replace('#<\s*/?\s*(?:i|em|b|strong|sup|sub)\s*>#iu', '', $text);
+        return self::safePregReplace('#<\s*/?\s*(?:i|em|b|strong|sup|sub)\s*>#iu', '', $text);
     }
 
     /**
@@ -912,7 +935,7 @@ class LatinAutoItalicizer
         };
 
         // 0. Lock URLs, DOIs, emails, and existing placeholder markers
-        $work = (string) preg_replace_callback(
+        $work = self::safePregReplaceCallback(
             '#(?:https?://\S+|\b10\.\d{4,9}/\S+|\b\S+@\S+\.\S+)#u',
             static fn (array $m): string => $lockSpan($m[0]),
             $segment
@@ -924,7 +947,7 @@ class LatinAutoItalicizer
         $mineralSingleLookup = self::getMineralSingleLookup();
 
         // 1. Curated Scientific Genera (Animals/Fauna, Plants/Flora, Fungi, Bacteria, Parasites, Vectors)
-        $work = (string) preg_replace_callback(
+        $work = self::safePregReplaceCallback(
             '/\b(' . $generaRx . ')(?:\s+(spp?\.))?(?:\s+([a-z][a-z\-]{2,})(?:\s+(var\.|subsp\.|ssp\.|f\.)\s+([a-z][a-z\-]{2,}))?)?\b/u',
             static function (array $m) use ($stopLookup, $lockSpan): string {
                 $genus = $m[1];
@@ -957,7 +980,7 @@ class LatinAutoItalicizer
         );
 
         // 2. Any Capitalized Genus explicitly followed by "sp." or "spp."
-        $work = (string) preg_replace_callback(
+        $work = self::safePregReplaceCallback(
             '/\b([A-Z][a-z]{3,})\s+(spp?\.)(?!\w)/u',
             static function (array $m) use ($nonGenusLookup, $lockSpan): string {
                 if (isset($nonGenusLookup[strtolower($m[1])])) {
@@ -969,7 +992,7 @@ class LatinAutoItalicizer
         );
 
         // 3. Morphological Detector for Unlisted Animal / Plant / Microbe Binomials ("Genus species")
-        $work = (string) preg_replace_callback(
+        $work = self::safePregReplaceCallback(
             '/\b([A-Z][a-z]{3,})\s+([a-z][a-z\-]{3,})(?:\s+(var\.|subsp\.|ssp\.|f\.)\s+([a-z][a-z\-]{2,}))?\b/u',
             static function (array $m) use ($nonGenusLookup, $stopLookup, $ignoreSet, $lockSpan): string {
                 $genus = $m[1];
@@ -1006,7 +1029,7 @@ class LatinAutoItalicizer
 
         // 4. Abbreviated Second-Mention Binomials (e.g., E. coli, S. aureus, A. cordifolia, C. striata)
         $epithetsRx = self::getEpithetsAlternationRegex($extraEpithets);
-        $work = (string) preg_replace_callback(
+        $work = self::safePregReplaceCallback(
             '/\b([A-Z])\.\s+(' . $epithetsRx . ')\b/u',
             static fn (array $m): string => $lockSpan('<i>' . $m[1] . '. ' . $m[2] . '</i>'),
             $work
@@ -1014,7 +1037,7 @@ class LatinAutoItalicizer
 
         // 5. Curated Latin Phrases, Anatomical/Obstetric Terms, & Mineralogical/Pharmacopoeial Latin Compounds
         $latinPhrasesRx = self::getLatinPhrasesAlternationRegex();
-        $work = (string) preg_replace_callback(
+        $work = self::safePregReplaceCallback(
             '/\b(' . $latinPhrasesRx . ')\b/iu',
             static fn (array $m): string => $lockSpan('<i>' . $m[1] . '</i>'),
             $work
@@ -1022,7 +1045,7 @@ class LatinAutoItalicizer
 
         // 6. Standalone Non-Assimilated Mineral & Chemical Latin/English Nomenclature (e.g., ferrum, cuprum, quartz, hydroxyapatite)
         $mineralSingleRx = self::getMineralSingleAlternationRegex();
-        $work = (string) preg_replace_callback(
+        $work = self::safePregReplaceCallback(
             '/\b(' . $mineralSingleRx . ')\b/iu',
             static fn (array $m): string => $lockSpan('<i>' . $m[1] . '</i>'),
             $work
@@ -1030,7 +1053,7 @@ class LatinAutoItalicizer
 
         // 7. Indonesian EYD V "et al." rule
         if ($lang === 'id') {
-            $work = (string) preg_replace_callback(
+            $work = self::safePregReplaceCallback(
                 '/\b(et\s+al)(\.?)(?!\w)/iu',
                 static function (array $m) use ($lockSpan): string {
                     $dot = $m[2] !== '' ? '.' : '';
@@ -1044,7 +1067,7 @@ class LatinAutoItalicizer
         if ($lang === 'id' && ($contextMode === 'body_prose' || $contextMode === 'table_cell')) {
             // 8a. Curated multi-word English scientific/clinical/statistical phrases & hyphenated compounds
             $enPhrasesRx = self::getEnglishPhrasesAlternationRegex();
-            $work = (string) preg_replace_callback(
+            $work = self::safePregReplaceCallback(
                 '/\b(' . $enPhrasesRx . ')\b/iu',
                 static fn (array $m): string => $lockSpan('<i>' . $m[1] . '</i>'),
                 $work

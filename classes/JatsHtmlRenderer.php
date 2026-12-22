@@ -9,6 +9,8 @@
 
 namespace APP\plugins\generic\kisiTypesetter\classes;
 
+require_once __DIR__ . '/LanguageAuditor.php';
+
 use DOMDocument;
 use DOMElement;
 use DOMNode;
@@ -220,22 +222,35 @@ class JatsHtmlRenderer
      */
     private static function loadJatsDom(string $xmlContent): ?DOMDocument
     {
-        $clean = (string) preg_replace('/^\x{FEFF}+|\A(?:\xEF\xBB\xBF)+/u', '', $xmlContent);
+        $clean = LanguageAuditor::sanitizeXmlUtf8Text($xmlContent);
+        $r = preg_replace('/^\x{FEFF}+|\A(?:\xEF\xBB\xBF)+/u', '', $clean);
+        if (is_string($r)) {
+            $clean = $r;
+        }
         $clean = ltrim($clean, " \t\n\r\0\x0B");
         if ($clean === '') {
             return null;
         }
 
         // Strip unprefixed default xmlns declarations anywhere in the JATS tree (preserving xlink/mml prefixes)
-        $clean = (string) preg_replace(
+        $r = preg_replace(
             '/(<(?:article|front|journal-meta|article-meta|abstract|trans-abstract|body|back|kwd-group|sec|table-wrap|ref-list|fn-group|sub-article)\b[^>]*?)\s+xmlns=(["\'])[^"\']*\2/iu',
             '$1',
             $clean
         );
+        if (is_string($r)) {
+            $clean = $r;
+        }
         // Strip jats: namespace prefix if external converter produced <jats:article>, <jats:abstract>, etc.
         if (stripos($clean, '<jats:') !== false) {
-            $clean = (string) preg_replace('/\s+xmlns:jats=(["\'])[^"\']*\1/iu', '', $clean);
-            $clean = (string) preg_replace('/<(\/?)jats:([a-zA-Z0-9_-]+)/u', '<$1$2', $clean);
+            $r1 = preg_replace('/\s+xmlns:jats=(["\'])[^"\']*\1/iu', '', $clean);
+            if (is_string($r1)) {
+                $clean = $r1;
+            }
+            $r2 = preg_replace('/<(\/?)jats:([a-zA-Z0-9_-]+)/u', '<$1$2', $clean);
+            if (is_string($r2)) {
+                $clean = $r2;
+            }
         }
 
         // Normalize common typography / HTML entities when LIBXML_NONET disables remote DTD fetch
@@ -258,7 +273,8 @@ class JatsHtmlRenderer
         }
 
         // Recovery pass: escape unescaped bare ampersands and retry with LIBXML_RECOVER
-        $repaired = (string) preg_replace('/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/u', '&amp;', $clean);
+        $repaired = preg_replace('/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/u', '&amp;', $clean);
+        $repaired = is_string($repaired) ? $repaired : $clean;
         $dom = new DOMDocument('1.0', 'UTF-8');
         if (@$dom->loadXML($repaired, LIBXML_NOENT | LIBXML_NONET | LIBXML_PARSEHUGE | LIBXML_RECOVER | LIBXML_NOERROR | LIBXML_NOWARNING)) {
             return $dom;
@@ -421,7 +437,7 @@ class JatsHtmlRenderer
             }
             $htmlBody = self::renderSingleAbstractBody($node, $xpath, [], $isEn);
             // Strip outer <em> wrapper if building clean OJS DB <p> abstract HTML while preserving structured labels
-            $cleanBody = trim(preg_replace('/\s+/u', ' ', strip_tags($htmlBody)) ?? '');
+            $cleanBody = trim(preg_replace('/\s+/u', ' ', LanguageAuditor::stripHtmlTagsSafely($htmlBody)) ?? '');
             $paragraphs = [];
             $secs = $xpath->query('.//sec[not(@content-type="sdgs")]', $node);
             if ($secs && $secs->length > 0) {
@@ -457,7 +473,7 @@ class JatsHtmlRenderer
             $html = implode('', $paragraphs);
             return [
                 'html' => $html,
-                'plain' => $cleanBody !== '' ? $cleanBody : trim(strip_tags($html)),
+                'plain' => $cleanBody !== '' ? $cleanBody : trim(LanguageAuditor::stripHtmlTagsSafely($html)),
                 'keywords' => $keywords,
             ];
         };
@@ -547,8 +563,8 @@ JS;
     private static function renderKeywordSdgsSummary(DOMXPath $xpath, array $options = []): string
     {
         $collected = self::collectAbstractNodesAndKeywords($xpath);
-        $kwId = array_values(array_filter($collected['kw_id_html'] ?? $collected['kw_id'], static fn ($k) => trim(strip_tags((string) $k)) !== ''));
-        $kwEn = array_values(array_filter($collected['kw_en_html'] ?? $collected['kw_en'], static fn ($k) => trim(strip_tags((string) $k)) !== ''));
+        $kwId = array_values(array_filter($collected['kw_id_html'] ?? $collected['kw_id'], static fn ($k) => trim(LanguageAuditor::stripHtmlTagsSafely((string) $k)) !== ''));
+        $kwEn = array_values(array_filter($collected['kw_en_html'] ?? $collected['kw_en'], static fn ($k) => trim(LanguageAuditor::stripHtmlTagsSafely((string) $k)) !== ''));
 
         $sdgsId = '';
         $sdgsEn = '';
@@ -635,7 +651,7 @@ JS;
                 $out .= self::renderAbstractChildNodes($child, $xpath, $isEnglish);
             } elseif ($ln === 'p') {
                 $pHtml = self::renderInlineContent($child);
-                if (trim(strip_tags($pHtml)) !== '') {
+                if (trim(LanguageAuditor::stripHtmlTagsSafely($pHtml)) !== '') {
                     $out .= '<p class="kisi-abs-p">' . $wrap($pHtml) . '</p>';
                 }
             } elseif ($ln === 'list') {
@@ -643,7 +659,7 @@ JS;
                 $itemsHtml = '';
                 foreach ($xpath->query('./list-item', $child) as $li) {
                     $liTxt = self::renderInlineContent($li);
-                    if (trim(strip_tags($liTxt)) !== '') {
+                    if (trim(LanguageAuditor::stripHtmlTagsSafely($liTxt)) !== '') {
                         $itemsHtml .= '<li>' . $wrap($liTxt) . '</li>';
                     }
                 }
@@ -667,20 +683,20 @@ JS;
         $out = self::renderAbstractChildNodes($absNode, $xpath, $isEnglish);
 
         // Fallback if <abstract> wrapped text inside deeply non-standard elements
-        if (trim(strip_tags($out)) === '') {
+        if (trim(LanguageAuditor::stripHtmlTagsSafely($out)) === '') {
             $out = '';
             foreach ($xpath->query('.//p', $absNode) as $p) {
                 if ($p->parentNode instanceof DOMElement && $p->parentNode->getAttribute('content-type') === 'sdgs') {
                     continue;
                 }
                 $pHtml = self::renderInlineContent($p);
-                if (trim(strip_tags($pHtml)) !== '') {
+                if (trim(LanguageAuditor::stripHtmlTagsSafely($pHtml)) !== '') {
                     $out .= '<p class="kisi-abs-p">' . $wrap($pHtml) . '</p>';
                 }
             }
         }
 
-        if (trim(strip_tags($out)) === '') {
+        if (trim(LanguageAuditor::stripHtmlTagsSafely($out)) === '') {
             $plain = trim($absNode->textContent);
             if ($plain !== '') {
                 $out .= '<p class="kisi-abs-p">' . $wrap(htmlspecialchars($plain, ENT_QUOTES, 'UTF-8')) . '</p>';
@@ -920,7 +936,7 @@ JS;
 
             $attrs .= ' class="' . implode(' ', $cellClasses) . '"';
             $innerHtml = self::renderInlineContent($cell);
-            $html .= '<' . $tag . $attrs . '>' . (trim(strip_tags($innerHtml)) !== '' ? $innerHtml : '&nbsp;') . '</' . $tag . '>';
+            $html .= '<' . $tag . $attrs . '>' . (trim(LanguageAuditor::stripHtmlTagsSafely($innerHtml)) !== '' ? $innerHtml : '&nbsp;') . '</' . $tag . '>';
             $cellIdx++;
         }
         $html .= '</tr>';

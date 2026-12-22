@@ -643,7 +643,7 @@ HTML;
         $changed = false;
         if ($formLangMode === 'en') {
             foreach (array_unique($targets) as $locKey) {
-                if (trim(strip_tags((string) ($existingAbs[$locKey] ?? ''))) === '') {
+                if (trim(LanguageAuditor::stripHtmlTagsSafely((string) ($existingAbs[$locKey] ?? ''))) === '') {
                     $existingAbs[$locKey] = $chosenHtml;
                     $changed = true;
                 }
@@ -654,13 +654,13 @@ HTML;
                 foreach ($titleKeys as $tk) {
                     if (stripos((string) $tk, $langPrefix) === 0) {
                         $matched = true;
-                        if (trim(strip_tags((string) ($existingAbs[$tk] ?? ''))) === '') {
+                        if (trim(LanguageAuditor::stripHtmlTagsSafely((string) ($existingAbs[$tk] ?? ''))) === '') {
                             $existingAbs[$tk] = $htmlVal;
                             $changed = true;
                         }
                     }
                 }
-                if (!$matched && trim(strip_tags((string) ($existingAbs[$langPrefix] ?? ''))) === '') {
+                if (!$matched && trim(LanguageAuditor::stripHtmlTagsSafely((string) ($existingAbs[$langPrefix] ?? ''))) === '') {
                     $existingAbs[$langPrefix] = $htmlVal;
                     $changed = true;
                 }

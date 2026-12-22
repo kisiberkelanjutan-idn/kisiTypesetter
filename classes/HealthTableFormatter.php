@@ -15,6 +15,8 @@
 
 namespace APP\plugins\generic\kisiTypesetter\classes;
 
+require_once __DIR__ . '/LanguageAuditor.php';
+
 class HealthTableFormatter
 {
     /**
@@ -305,10 +307,17 @@ class HealthTableFormatter
      */
     public static function cleanTableText(string $text, bool $isHeader = false): string
     {
-        // Remove UTF-8 non-breaking spaces, Unicode horizontal spaces, tabs & consecutive spaces
-        $clean = preg_replace('/[\t\r\n\x{00A0}\x{1680}\x{2000}-\x{200B}\x{202F}\x{205F}\x{3000}]+/u', ' ', $text);
-        $clean = preg_replace('/ {2,}/', ' ', (string) $clean);
-        $clean = trim((string) $clean);
+        // Sanitize UTF-8, PUA Word symbols & control bytes first, then normalize spaces
+        $clean = LanguageAuditor::sanitizeXmlUtf8Text($text);
+        $step1 = preg_replace('/[\t\r\n\x{00A0}\x{1680}\x{2000}-\x{200B}\x{202F}\x{205F}\x{3000}]+/u', ' ', $clean);
+        if (is_string($step1)) {
+            $clean = $step1;
+        }
+        $step2 = preg_replace('/ {2,}/', ' ', $clean);
+        if (is_string($step2)) {
+            $clean = $step2;
+        }
+        $clean = trim($clean);
 
         if ($clean === '') {
             return '';
@@ -316,13 +325,22 @@ class HealthTableFormatter
 
         // Normalize chi-square symbol "X2" -> "χ²" and "p value" -> "p-value" in headers
         if ($isHeader) {
-            $clean = preg_replace('/\bX2\b/u', 'χ²', $clean);
-            $clean = preg_replace('/\bp[\s\-]+value\b/iu', 'p-value', $clean);
+            $r1 = preg_replace('/\bX2\b/u', 'χ²', $clean);
+            if (is_string($r1)) {
+                $clean = $r1;
+            }
+            $r2 = preg_replace('/\bp[\s\-]+value\b/iu', 'p-value', $clean);
+            if (is_string($r2)) {
+                $clean = $r2;
+            }
         } else {
-            $clean = preg_replace('/\bX2\s+(hitung|tabel)\b/iu', 'χ² $1', $clean);
+            $r1 = preg_replace('/\bX2\s+(hitung|tabel)\b/iu', 'χ² $1', $clean);
+            if (is_string($r1)) {
+                $clean = $r1;
+            }
         }
 
-        return trim((string) $clean);
+        return trim($clean);
     }
 
     /**
@@ -457,8 +475,8 @@ class HealthTableFormatter
             return [];
         }
 
-        // Tokenize p-value, (n), χ², X2, OR, aOR, RR, HR, SD, SE, IQR, CI, p < 0.05 inside plain spans
-        $pattern = '/(\bp(?=\-value\b|\s*[<=<>]\s*0[.,]|\s*\))|\b(?<=\()n(?=\))|\b(?:aOR|OR|RR|HR|SD|SE|IQR|CI)\b|χ²|X2)/u';
+        // Tokenize p-value, (n), χ², X2, OR, aOR, RR, HR, SD, SE, IQR, CI, p < 0.05 / p ≤ 0.05 inside plain spans
+        $pattern = '/(\bp(?=\-value\b|\s*[<=<>≤≥]\s*0[.,]|\s*\))|\b(?<=\()n(?=\))|\b(?:aOR|OR|RR|HR|SD|SE|IQR|CI)\b|χ²|X2)/u';
         $runs = [];
         foreach ($styleSegments as $seg) {
             $segText = (string) ($seg['text'] ?? '');

@@ -73,6 +73,20 @@ class JatsXmlGenerator
     }
 
     /**
+     * Create an XML element whose text payload is safely appended as a sanitized DOMText node
+     * (prevents libxml entity-reference truncation on `&`, `<`, `>`, and strips XML-illegal control bytes).
+     */
+    private static function createTextElement(DOMDocument $dom, string $tag, string $value): DOMElement
+    {
+        $el = $dom->createElement($tag);
+        $clean = LanguageAuditor::sanitizeXmlUtf8Text($value);
+        if ($clean !== '') {
+            $el->appendChild($dom->createTextNode($clean));
+        }
+        return $el;
+    }
+
+    /**
      * Build <journal-meta>
      */
     private static function buildJournalMeta(DOMDocument $dom, DOMElement $front, array $data): void
@@ -80,24 +94,24 @@ class JatsXmlGenerator
         $jm = $dom->createElement('journal-meta');
         $front->appendChild($jm);
 
-        $jid = $dom->createElement('journal-id', $data['journal_path'] ?? 'smk');
+        $jid = self::createTextElement($dom, 'journal-id', (string) ($data['journal_path'] ?? 'smk'));
         $jid->setAttribute('journal-id-type', 'publisher-id');
         $jm->appendChild($jid);
 
         $jtg = $dom->createElement('journal-title-group');
-        $jt = $dom->createElement('journal-title', $data['journal_title'] ?? 'Kisi Berkelanjutan: Sains Medis dan Kesehatan');
+        $jt = self::createTextElement($dom, 'journal-title', (string) ($data['journal_title'] ?? 'Kisi Berkelanjutan: Sains Medis dan Kesehatan'));
         $jtg->appendChild($jt);
-        $ajt = $dom->createElement('abbrev-journal-title', $data['journal_short_footer'] ?? 'Kisi Berkelanjutan: SMK');
+        $ajt = self::createTextElement($dom, 'abbrev-journal-title', (string) ($data['journal_short_footer'] ?? 'Kisi Berkelanjutan: SMK'));
         $jtg->appendChild($ajt);
         $jm->appendChild($jtg);
 
-        $issn = $dom->createElement('issn', $data['eissn'] ?? '3062-9063');
+        $issn = self::createTextElement($dom, 'issn', (string) ($data['eissn'] ?? '3062-9063'));
         $issn->setAttribute('pub-type', 'epub');
         $jm->appendChild($issn);
 
         $pub = $dom->createElement('publisher');
-        $pubName = $dom->createElement('publisher-name', $data['publisher_name'] ?? 'PT Karya Inovasi Berkelanjutan');
-        $pubLoc = $dom->createElement('publisher-loc', 'Kendari, Sulawesi Tenggara, Indonesia');
+        $pubName = self::createTextElement($dom, 'publisher-name', (string) ($data['publisher_name'] ?? 'PT Karya Inovasi Berkelanjutan'));
+        $pubLoc = self::createTextElement($dom, 'publisher-loc', 'Kendari, Sulawesi Tenggara, Indonesia');
         $pub->appendChild($pubName);
         $pub->appendChild($pubLoc);
         $jm->appendChild($pub);
@@ -112,14 +126,14 @@ class JatsXmlGenerator
         $front->appendChild($am);
 
         $subId = (string) ($data['submission_id'] ?? '76');
-        $aidPub = $dom->createElement('article-id', $subId);
+        $aidPub = self::createTextElement($dom, 'article-id', $subId);
         $aidPub->setAttribute('pub-id-type', 'publisher-id');
         $am->appendChild($aidPub);
 
-        $doi = trim($data['doi'] ?? '');
+        $doi = trim((string) ($data['doi'] ?? ''));
         if ($doi !== '') {
-            $cleanDoi = preg_replace('#^https?://(dx\.)?doi\.org/#i', '', $doi);
-            $aidDoi = $dom->createElement('article-id', $cleanDoi);
+            $cleanDoi = (string) (preg_replace('#^https?://(dx\.)?doi\.org/#i', '', $doi) ?? $doi);
+            $aidDoi = self::createTextElement($dom, 'article-id', $cleanDoi);
             $aidDoi->setAttribute('pub-id-type', 'doi');
             $am->appendChild($aidDoi);
         }
@@ -128,7 +142,7 @@ class JatsXmlGenerator
         $ac = $dom->createElement('article-categories');
         $sg = $dom->createElement('subj-group');
         $sg->setAttribute('subj-group-type', 'heading');
-        $sg->appendChild($dom->createElement('subject', LanguageAuditor::resolveDisplayArticleTypeLabel((string) ($data['article_type'] ?? 'ORIGINAL ARTICLE'))));
+        $sg->appendChild(self::createTextElement($dom, 'subject', LanguageAuditor::resolveDisplayArticleTypeLabel((string) ($data['article_type'] ?? 'ORIGINAL ARTICLE'))));
         $ac->appendChild($sg);
         $am->appendChild($ac);
 
@@ -185,20 +199,20 @@ class JatsXmlGenerator
 
             [$given, $surname] = self::splitPersonName($a['name'] ?? 'Author');
             $nameEl = $dom->createElement('name');
-            $nameEl->appendChild($dom->createElement('surname', $surname));
+            $nameEl->appendChild(self::createTextElement($dom, 'surname', $surname));
             if ($given !== '') {
-                $nameEl->appendChild($dom->createElement('given-names', $given));
+                $nameEl->appendChild(self::createTextElement($dom, 'given-names', $given));
             }
             $contrib->appendChild($nameEl);
 
             $affIdx = $authorAffIndices[$idx] ?? 1;
-            $xrefAff = $dom->createElement('xref', (string) $affIdx);
+            $xrefAff = self::createTextElement($dom, 'xref', (string) $affIdx);
             $xrefAff->setAttribute('ref-type', 'aff');
             $xrefAff->setAttribute('rid', 'aff' . $affIdx);
             $contrib->appendChild($xrefAff);
 
             if ($isCorr) {
-                $xrefCor = $dom->createElement('xref', '*');
+                $xrefCor = self::createTextElement($dom, 'xref', '*');
                 $xrefCor->setAttribute('ref-type', 'corresp');
                 $xrefCor->setAttribute('rid', 'cor1');
                 $contrib->appendChild($xrefCor);
@@ -225,16 +239,16 @@ class JatsXmlGenerator
 
             [$edGiven, $edSurname] = self::splitPersonName($edNameStr);
             $nameEd = $dom->createElement('name');
-            $nameEd->appendChild($dom->createElement('surname', $edSurname));
+            $nameEd->appendChild(self::createTextElement($dom, 'surname', $edSurname));
             if ($edGiven !== '') {
-                $nameEd->appendChild($dom->createElement('given-names', $edGiven));
+                $nameEd->appendChild(self::createTextElement($dom, 'given-names', $edGiven));
             }
             $contribEd->appendChild($nameEd);
-            $contribEd->appendChild($dom->createElement('role', 'Review Editor'));
+            $contribEd->appendChild(self::createTextElement($dom, 'role', 'Review Editor'));
 
             if ($edAffStr !== '') {
                 $affEd = $dom->createElement('aff');
-                $affEd->appendChild($dom->createElement('institution', $edAffStr));
+                $affEd->appendChild(self::createTextElement($dom, 'institution', $edAffStr));
                 $contribEd->appendChild($affEd);
             }
             $cgEd->appendChild($contribEd);
@@ -246,21 +260,21 @@ class JatsXmlGenerator
             $affNum = $i + 1;
             $affEl = $dom->createElement('aff');
             $affEl->setAttribute('id', 'aff' . $affNum);
-            $affEl->appendChild($dom->createElement('label', (string) $affNum));
-            $affEl->appendChild($dom->createElement('institution', $affText));
+            $affEl->appendChild(self::createTextElement($dom, 'label', (string) $affNum));
+            $affEl->appendChild(self::createTextElement($dom, 'institution', $affText));
             $am->appendChild($affEl);
         }
 
         // Author Notes (Corresponding & Competing Interests)
         $an = $dom->createElement('author-notes');
-        $corrName = trim($data['corresponding_name'] ?? '');
-        $corrEmail = trim($data['corresponding_email'] ?? '');
+        $corrName = trim((string) ($data['corresponding_name'] ?? ''));
+        $corrEmail = trim((string) ($data['corresponding_email'] ?? ''));
         $corresp = $dom->createElement('corresp');
         $corresp->setAttribute('id', 'cor1');
         $correspLabel = $isEnglishOnly ? '* Corresponding author: ' : '* Penulis koresponden: ';
-        $corresp->appendChild($dom->createTextNode($correspLabel . $corrName . ($corrEmail !== '' ? ' (' : '')));
+        $corresp->appendChild($dom->createTextNode(LanguageAuditor::sanitizeXmlUtf8Text($correspLabel . $corrName . ($corrEmail !== '' ? ' (' : ''))));
         if ($corrEmail !== '') {
-            $corresp->appendChild($dom->createElement('email', $corrEmail));
+            $corresp->appendChild(self::createTextElement($dom, 'email', $corrEmail));
             $corresp->appendChild($dom->createTextNode(')'));
         }
         $an->appendChild($corresp);
@@ -274,14 +288,14 @@ class JatsXmlGenerator
         if ($isVol3Plus && $contributorRoles !== '') {
             $fnContrib = $dom->createElement('fn');
             $fnContrib->setAttribute('fn-type', 'con');
-            $fnContrib->appendChild($dom->createElement('p', "Contributor\u{2019}s Roles: " . $contributorRoles));
+            $fnContrib->appendChild(self::createTextElement($dom, 'p', "Contributor\u{2019}s Roles: " . $contributorRoles));
             $an->appendChild($fnContrib);
         }
 
-        $competing = trim($data['competing_interests'] ?? 'The authors have declared that no competing interests exist.');
+        $competing = trim((string) ($data['competing_interests'] ?? 'The authors have declared that no competing interests exist.'));
         $fnConflict = $dom->createElement('fn');
         $fnConflict->setAttribute('fn-type', 'conflict');
-        $fnConflict->appendChild($dom->createElement('p', $competing));
+        $fnConflict->appendChild(self::createTextElement($dom, 'p', $competing));
         $an->appendChild($fnConflict);
         $am->appendChild($an);
 
@@ -290,15 +304,15 @@ class JatsXmlGenerator
         $pubDate = $dom->createElement('pub-date');
         $pubDate->setAttribute('date-type', 'pub');
         $pubDate->setAttribute('publication-format', 'electronic');
-        $pubDate->appendChild($dom->createElement('day', date('d', $ts)));
-        $pubDate->appendChild($dom->createElement('month', date('m', $ts)));
-        $pubDate->appendChild($dom->createElement('year', date('Y', $ts)));
+        $pubDate->appendChild(self::createTextElement($dom, 'day', date('d', $ts)));
+        $pubDate->appendChild(self::createTextElement($dom, 'month', date('m', $ts)));
+        $pubDate->appendChild(self::createTextElement($dom, 'year', date('Y', $ts)));
         $am->appendChild($pubDate);
 
         // Volume, Issue, Elocation-id
-        $am->appendChild($dom->createElement('volume', (string) ($data['volume'] ?? '1')));
-        $am->appendChild($dom->createElement('issue', (string) ($data['issue_number'] ?? '1')));
-        $am->appendChild($dom->createElement('elocation-id', (string) ($data['elocation_id'] ?? ('e' . $subId))));
+        $am->appendChild(self::createTextElement($dom, 'volume', (string) ($data['volume'] ?? '1')));
+        $am->appendChild(self::createTextElement($dom, 'issue', (string) ($data['issue_number'] ?? '1')));
+        $am->appendChild(self::createTextElement($dom, 'elocation-id', (string) ($data['elocation_id'] ?? ('e' . $subId))));
 
         // History dates (Received / Accepted for Volume 3+)
         $receivedRaw = trim((string) ($data['received_date'] ?? ''));
@@ -310,17 +324,17 @@ class JatsXmlGenerator
             if ($recTs) {
                 $dRec = $dom->createElement('date');
                 $dRec->setAttribute('date-type', 'received');
-                $dRec->appendChild($dom->createElement('day', date('d', $recTs)));
-                $dRec->appendChild($dom->createElement('month', date('m', $recTs)));
-                $dRec->appendChild($dom->createElement('year', date('Y', $recTs)));
+                $dRec->appendChild(self::createTextElement($dom, 'day', date('d', $recTs)));
+                $dRec->appendChild(self::createTextElement($dom, 'month', date('m', $recTs)));
+                $dRec->appendChild(self::createTextElement($dom, 'year', date('Y', $recTs)));
                 $hist->appendChild($dRec);
             }
             if ($accTs) {
                 $dAcc = $dom->createElement('date');
                 $dAcc->setAttribute('date-type', 'accepted');
-                $dAcc->appendChild($dom->createElement('day', date('d', $accTs)));
-                $dAcc->appendChild($dom->createElement('month', date('m', $accTs)));
-                $dAcc->appendChild($dom->createElement('year', date('Y', $accTs)));
+                $dAcc->appendChild(self::createTextElement($dom, 'day', date('d', $accTs)));
+                $dAcc->appendChild(self::createTextElement($dom, 'month', date('m', $accTs)));
+                $dAcc->appendChild(self::createTextElement($dom, 'year', date('Y', $accTs)));
                 $hist->appendChild($dAcc);
             }
             $am->appendChild($hist);
@@ -330,14 +344,15 @@ class JatsXmlGenerator
         $year = (string) ($data['copyright_year'] ?? date('Y', $ts));
         $firstAuthorLast = DocxGenerator::extractFirstAuthorLastName($authors);
         $perms = $dom->createElement('permissions');
-        $perms->appendChild($dom->createElement('copyright-statement', '© ' . $year . ' ' . $firstAuthorLast . ' et al.'));
-        $perms->appendChild($dom->createElement('copyright-year', $year));
-        $perms->appendChild($dom->createElement('copyright-holder', $firstAuthorLast . ' et al.'));
+        $perms->appendChild(self::createTextElement($dom, 'copyright-statement', '© ' . $year . ' ' . $firstAuthorLast . ' et al.'));
+        $perms->appendChild(self::createTextElement($dom, 'copyright-year', $year));
+        $perms->appendChild(self::createTextElement($dom, 'copyright-holder', $firstAuthorLast . ' et al.'));
 
         $lic = $dom->createElement('license');
         $lic->setAttribute('license-type', 'open-access');
         $lic->setAttributeNS(self::NS_XLINK, 'xlink:href', 'https://creativecommons.org/licenses/by-sa/4.0/');
-        $lic->appendChild($dom->createElement(
+        $lic->appendChild(self::createTextElement(
+            $dom,
             'license-p',
             'This is an open access article distributed under the terms of the Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0), thus anyone, anywhere has the same opportunity to explore the knowledge and enhance opportunities for scientific discussion.'
         ));
@@ -380,7 +395,7 @@ class JatsXmlGenerator
                         continue;
                     }
                     $sec = $dom->createElement('sec');
-                    $sec->appendChild($dom->createElement('title', $secTitle));
+                    $sec->appendChild(self::createTextElement($dom, 'title', $secTitle));
                     // The abstract keeps Latin/binomial italics only: English-term
                     // detection is scoped to the article body sections.
                     $sec->appendChild(self::createProseParagraph($dom, $secBody, false));
@@ -390,7 +405,7 @@ class JatsXmlGenerator
                 if ($isVol2Plus && $sdgsId !== '') {
                     $secSdg = $dom->createElement('sec');
                     $secSdg->setAttribute('content-type', 'sdgs');
-                    $secSdg->appendChild($dom->createElement('title', 'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)'));
+                    $secSdg->appendChild(self::createTextElement($dom, 'title', 'Kontribusi terhadap Target Pembangunan Berkelanjutan (TPB/SDGs)'));
                     $secSdg->appendChild(self::createProseParagraph($dom, $sdgsId, false));
                     $absId->appendChild($secSdg);
                 }
@@ -416,7 +431,7 @@ class JatsXmlGenerator
                         continue;
                     }
                     $sec = $dom->createElement('sec');
-                    $sec->appendChild($dom->createElement('title', $secTitle));
+                    $sec->appendChild(self::createTextElement($dom, 'title', $secTitle));
                     // English abstract keeps its own styling: no English-term italics.
                     $sec->appendChild(self::createProseParagraph($dom, $secBody, false));
                     $absEn->appendChild($sec);
@@ -425,7 +440,7 @@ class JatsXmlGenerator
                 if ($isVol2Plus && $sdgsEn !== '') {
                     $secSdgEn = $dom->createElement('sec');
                     $secSdgEn->setAttribute('content-type', 'sdgs');
-                    $secSdgEn->appendChild($dom->createElement('title', 'Contribution to Sustainable Development Goals (SDGs)'));
+                    $secSdgEn->appendChild(self::createTextElement($dom, 'title', 'Contribution to Sustainable Development Goals (SDGs)'));
                     $secSdgEn->appendChild(self::createProseParagraph($dom, $sdgsEn, false));
                     $absEn->appendChild($secSdgEn);
                 }
@@ -438,7 +453,7 @@ class JatsXmlGenerator
         if (!empty($kwIdList)) {
             $kwgId = $dom->createElement('kwd-group');
             $kwgId->setAttribute('xml:lang', 'id');
-            $kwgId->appendChild($dom->createElement('title', 'Kata Kunci'));
+            $kwgId->appendChild(self::createTextElement($dom, 'title', 'Kata Kunci'));
             foreach ($kwIdList as $kw) {
                 $kwdEl = $dom->createElement('kwd');
                 self::appendProse($dom, $kwdEl, rtrim($kw, '.'), false);
@@ -452,7 +467,7 @@ class JatsXmlGenerator
         if (!empty($kwEnList)) {
             $kwgEn = $dom->createElement('kwd-group');
             $kwgEn->setAttribute('xml:lang', 'en');
-            $kwgEn->appendChild($dom->createElement('title', 'Keywords'));
+            $kwgEn->appendChild(self::createTextElement($dom, 'title', 'Keywords'));
             foreach ($kwEnList as $kw) {
                 $kwdEl = $dom->createElement('kwd');
                 self::appendProse($dom, $kwdEl, rtrim($kw, '.'), false);
@@ -462,9 +477,9 @@ class JatsXmlGenerator
         }
 
         // Funding
-        $funding = trim($data['funding'] ?? 'none');
+        $funding = trim((string) ($data['funding'] ?? 'none'));
         $fg = $dom->createElement('funding-group');
-        $fg->appendChild($dom->createElement('funding-statement', $funding));
+        $fg->appendChild(self::createTextElement($dom, 'funding-statement', $funding));
         $am->appendChild($fg);
 
         // TPB/SDGs statements for abstract-exempt categories (valid JATS 1.2 DTD position at tail of <article-meta>)
@@ -478,8 +493,8 @@ class JatsXmlGenerator
                         continue;
                     }
                     $cm = $dom->createElement('custom-meta');
-                    $cm->appendChild($dom->createElement('meta-name', $metaPair[0]));
-                    $cm->appendChild($dom->createElement('meta-value', LatinAutoItalicizer::stripInlineTags($metaPair[1])));
+                    $cm->appendChild(self::createTextElement($dom, 'meta-name', $metaPair[0]));
+                    $cm->appendChild(self::createTextElement($dom, 'meta-value', LatinAutoItalicizer::stripInlineTags($metaPair[1])));
                     $cmg->appendChild($cm);
                 }
                 $am->appendChild($cmg);
@@ -621,7 +636,7 @@ class JatsXmlGenerator
             $sec = $dom->createElement('sec');
             $sec->setAttribute('id', $spec['id']);
             $sec->setAttribute('sec-type', $spec['type']);
-            $sec->appendChild($dom->createElement('title', $spec['title']));
+            $sec->appendChild(self::createTextElement($dom, 'title', $spec['title']));
             $appendBlocksInto($sec, $spec['id'], $blocks);
             $body->appendChild($sec);
         }
@@ -650,7 +665,7 @@ class JatsXmlGenerator
             $titleStr = trim($m[2]) !== '' ? rtrim(trim($m[2]), '.') : '';
         }
 
-        $tw->appendChild($dom->createElement('label', $labelStr));
+        $tw->appendChild(self::createTextElement($dom, 'label', $labelStr));
         $cap = $dom->createElement('caption');
         $capTitle = $dom->createElement('title');
         self::appendProse($dom, $capTitle, $titleStr !== '' ? $titleStr : $labelStr);
@@ -792,7 +807,7 @@ class JatsXmlGenerator
 
         $fig = $dom->createElement('fig');
         $fig->setAttribute('id', 'F' . $figureNum);
-        $fig->appendChild($dom->createElement('label', $labelStr));
+        $fig->appendChild(self::createTextElement($dom, 'label', $labelStr));
 
         if ($titleStr !== '') {
             $captionEl = $dom->createElement('caption');
@@ -804,7 +819,7 @@ class JatsXmlGenerator
 
         $altText = LatinAutoItalicizer::stripInlineTags($alt !== '' ? $alt : $titleStr);
         if ($altText !== '') {
-            $fig->appendChild($dom->createElement('alt-text', $altText));
+            $fig->appendChild(self::createTextElement($dom, 'alt-text', $altText));
         }
 
         $graphic = $dom->createElement('graphic');
@@ -832,11 +847,12 @@ class JatsXmlGenerator
      */
     private static function appendProse(DOMDocument $dom, DOMElement $parent, string $text, ?bool $withEnglish = null): void
     {
+        $text = LanguageAuditor::sanitizeXmlUtf8Text($text);
         if ($text === '') {
             return;
         }
         foreach (LatinAutoItalicizer::splitInlineStyleSegments($text) as $seg) {
-            $segText = (string) ($seg['text'] ?? '');
+            $segText = LanguageAuditor::sanitizeXmlUtf8Text((string) ($seg['text'] ?? ''));
             if ($segText === '') {
                 continue;
             }
@@ -886,10 +902,15 @@ class JatsXmlGenerator
 
     private static function appendStatisticalFormattedText(DOMDocument $dom, DOMElement $parent, string $text): void
     {
+        $text = LanguageAuditor::sanitizeXmlUtf8Text($text);
         if ($text === '') {
             return;
         }
         foreach (LatinTermFormatter::expandRuns(HealthTableFormatter::splitStatisticalInlineRuns($text)) as $seg) {
+            $segText = LanguageAuditor::sanitizeXmlUtf8Text((string) ($seg['text'] ?? ''));
+            if ($segText === '') {
+                continue;
+            }
             $targetParent = $parent;
             if (!empty($seg['bold'])) {
                 $bEl = $dom->createElement('bold');
@@ -903,14 +924,14 @@ class JatsXmlGenerator
             }
             if (!empty($seg['sup'])) {
                 $supEl = $dom->createElement('sup');
-                $supEl->appendChild($dom->createTextNode((string) $seg['text']));
+                $supEl->appendChild($dom->createTextNode($segText));
                 $targetParent->appendChild($supEl);
             } elseif (!empty($seg['sub'])) {
                 $subEl = $dom->createElement('sub');
-                $subEl->appendChild($dom->createTextNode((string) $seg['text']));
+                $subEl->appendChild($dom->createTextNode($segText));
                 $targetParent->appendChild($subEl);
             } else {
-                $targetParent->appendChild($dom->createTextNode((string) $seg['text']));
+                $targetParent->appendChild($dom->createTextNode($segText));
             }
         }
     }
@@ -922,10 +943,11 @@ class JatsXmlGenerator
     {
         // Publisher's Note & Re-typeset 2026 declaration
         $fng = $dom->createElement('fn-group');
-        $fng->appendChild($dom->createElement('title', 'Publisher’s Note'));
+        $fng->appendChild(self::createTextElement($dom, 'title', 'Publisher’s Note'));
         $fn = $dom->createElement('fn');
         $fn->setAttribute('fn-type', 'other');
-        $fn->appendChild($dom->createElement(
+        $fn->appendChild(self::createTextElement(
+            $dom,
             'p',
             'The publisher of ' . ($data['publisher_name'] ?? 'PT Karya Inovasi Berkelanjutan') . ' states that it remains neutral with respect to the published ideas and from any institutional affiliation.'
         ));
@@ -934,7 +956,7 @@ class JatsXmlGenerator
             ? ''
             : trim((string) ($data['retypeset_note'] ?? "This article was re-typeset in 2026 to standardize the journal's visual layout. No changes were made to the scientific substance, data, or metadata of the original Version of Record."));
         if ($retypesetNote !== '') {
-            $fn->appendChild($dom->createElement('p', $retypesetNote));
+            $fn->appendChild(self::createTextElement($dom, 'p', $retypesetNote));
         }
         $fng->appendChild($fn);
         $back->appendChild($fng);
@@ -943,17 +965,17 @@ class JatsXmlGenerator
         $refs = $data['referensi'] ?? [];
         if (!empty($refs)) {
             $refList = $dom->createElement('ref-list');
-            $refList->appendChild($dom->createElement('title', 'SUMBER PUSTAKA'));
+            $refList->appendChild(self::createTextElement($dom, 'title', 'SUMBER PUSTAKA'));
 
             $refNum = 1;
             foreach ($refs as $refText) {
-                $vanText = VancouverFormatter::formatReferenceBody((string) $refText);
+                $vanText = LanguageAuditor::sanitizeXmlUtf8Text(VancouverFormatter::formatReferenceBody((string) $refText));
                 if ($vanText === '') {
                     continue;
                 }
                 $refEl = $dom->createElement('ref');
                 $refEl->setAttribute('id', 'B' . $refNum);
-                $refEl->appendChild($dom->createElement('label', $refNum . '.'));
+                $refEl->appendChild(self::createTextElement($dom, 'label', $refNum . '.'));
 
                 $mc = $dom->createElement('mixed-citation');
                 $mc->setAttribute('publication-type', VancouverFormatter::inferPublicationType($vanText));
@@ -967,7 +989,7 @@ class JatsXmlGenerator
                     $href = stripos($linkVal, 'doi:') === 0
                         ? ('https://doi.org/' . substr($linkVal, 4))
                         : $linkVal;
-                    $extLink = $dom->createElement('ext-link', $linkVal);
+                    $extLink = self::createTextElement($dom, 'ext-link', $linkVal);
                     $extLink->setAttribute('ext-link-type', stripos($linkVal, 'doi:') === 0 ? 'doi' : 'uri');
                     $extLink->setAttributeNS(self::NS_XLINK, 'xlink:href', $href);
                     $mc->appendChild($extLink);
@@ -995,6 +1017,7 @@ class JatsXmlGenerator
      */
     private static function appendTextWithVancouverXrefs(DOMDocument $dom, DOMElement $pEl, string $text, int $maxRefCount): void
     {
+        $text = LanguageAuditor::sanitizeXmlUtf8Text($text);
         if ($maxRefCount <= 0) {
             self::appendProse($dom, $pEl, $text);
             return;
@@ -1032,7 +1055,7 @@ class JatsXmlGenerator
                 foreach ($parts as $part) {
                     $trimmed = trim($part);
                     if ($trimmed !== '' && ctype_digit($trimmed)) {
-                        $xref = $dom->createElement('xref', $trimmed);
+                        $xref = self::createTextElement($dom, 'xref', $trimmed);
                         $xref->setAttribute('ref-type', 'bibr');
                         $xref->setAttribute('rid', 'B' . (int) $trimmed);
                         $pEl->appendChild($xref);

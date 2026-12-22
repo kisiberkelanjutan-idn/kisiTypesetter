@@ -1706,7 +1706,7 @@ class DocxGenerator
         if ($preserveSpace) {
             $t->setAttribute('xml:space', 'preserve');
         }
-        $t->appendChild($dom->createTextNode($text));
+        $t->appendChild($dom->createTextNode(LanguageAuditor::sanitizeXmlUtf8Text($text)));
         return $t;
     }
 
@@ -1732,9 +1732,13 @@ class DocxGenerator
             $xp = new DOMXPath($dom);
             $xp->registerNamespace('w', self::NS_W);
 
-            // Replace hyperlink display text
+            // Replace hyperlink display text safely (avoids libxml unescaped & warnings)
+            $safeUrl = LanguageAuditor::sanitizeXmlUtf8Text($articleUrl);
             foreach ($xp->query('//w:hyperlink//w:t') as $hlText) {
-                $hlText->nodeValue = $articleUrl;
+                if ($hlText instanceof DOMElement) {
+                    self::clearElementChildren($hlText);
+                    $hlText->appendChild($dom->createTextNode($safeUrl));
+                }
             }
 
             // Replace 3rd paragraph (Volume X Nomor Y, Bulan Tahun)
@@ -1772,12 +1776,13 @@ class DocxGenerator
         $resolvedRels = DocxParser::resolveZipEntryName($zip, $relsEntry);
         $rXml = $zip->getFromName($resolvedRels);
         if ($rXml) {
-            $rXmlUpdated = preg_replace(
+            $safeTargetAttr = 'Target="' . htmlspecialchars(LanguageAuditor::sanitizeXmlUtf8Text($articleUrl), ENT_QUOTES, 'UTF-8') . '"';
+            $rXmlUpdated = preg_replace_callback(
                 '/Target="[^"]+"/i',
-                'Target="' . htmlspecialchars($articleUrl, ENT_QUOTES, 'UTF-8') . '"',
+                static fn (): string => $safeTargetAttr,
                 $rXml
             );
-            $zip->addFromString($resolvedRels, $rXmlUpdated);
+            $zip->addFromString($resolvedRels, is_string($rXmlUpdated) ? $rXmlUpdated : $rXml);
         }
     }
 

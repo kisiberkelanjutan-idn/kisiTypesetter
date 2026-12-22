@@ -108,7 +108,7 @@ class CoverImageManager
                 ?: ($type === 'table' ? 'Summary data table' : 'Article figure illustration');
         }
 
-        $candidate = LanguageAuditor::normalizeParagraphSpacing(strip_tags($candidate));
+        $candidate = LanguageAuditor::normalizeParagraphSpacing(LanguageAuditor::stripHtmlTagsSafely($candidate));
         $candidate = rtrim($candidate, '.');
         if (mb_strlen($candidate, 'UTF-8') > 240) {
             $candidate = rtrim(mb_substr($candidate, 0, 237, 'UTF-8')) . '...';

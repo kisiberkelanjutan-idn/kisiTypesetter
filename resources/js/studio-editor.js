@@ -1341,6 +1341,53 @@ function updateAffDeduplicationPreview() {
 // 5. Bidirectional Sanitized Rich-Text Conversion (<b>/<i>/<sup>/<sub>) & Paste Guard
 // =========================================================================
 
+const SYMBOL_FONT_BYTE_MAP_JS = {
+    0x20: ' ', 0x22: '\u2200', 0x24: '\u2203', 0x27: '\u220B', 0x2A: '\u2217', 0x2D: '\u2212', 0x40: '\u2245',
+    0x41: '\u0391', 0x42: '\u0392', 0x43: '\u03A7', 0x44: '\u0394', 0x45: '\u0395', 0x46: '\u03A6', 0x47: '\u0393',
+    0x48: '\u0397', 0x49: '\u0399', 0x4A: '\u03D1', 0x4B: '\u039A', 0x4C: '\u039B', 0x4D: '\u039C', 0x4E: '\u039D',
+    0x4F: '\u039F', 0x50: '\u03A0', 0x51: '\u0398', 0x52: '\u03A1', 0x53: '\u03A3', 0x54: '\u03A4', 0x55: '\u03A5',
+    0x56: '\u03C2', 0x57: '\u03A9', 0x58: '\u039E', 0x59: '\u03A8', 0x5A: '\u0396', 0x5C: '\u2234', 0x5E: '\u22A5',
+    0x60: '\u203E',
+    0x61: '\u03B1', 0x62: '\u03B2', 0x63: '\u03C7', 0x64: '\u03B4', 0x65: '\u03B5', 0x66: '\u03C6', 0x67: '\u03B3',
+    0x68: '\u03B7', 0x69: '\u03B9', 0x6A: '\u03D5', 0x6B: '\u03BA', 0x6C: '\u03BB', 0x6D: '\u03BC', 0x6E: '\u03BD',
+    0x6F: '\u03BF', 0x70: '\u03C0', 0x71: '\u03B8', 0x72: '\u03C1', 0x73: '\u03C3', 0x74: '\u03C4', 0x75: '\u03C5',
+    0x76: '\u03D6', 0x77: '\u03C9', 0x78: '\u03BE', 0x79: '\u03C8', 0x7A: '\u03B6', 0x7E: '\u223C',
+    0xA0: '\u20AC', 0xA1: '\u03D2', 0xA2: '\u2032', 0xA3: '\u2264', 0xA4: '\u2044', 0xA5: '\u221E', 0xA6: '\u0192',
+    0xAB: '\u2194', 0xAC: '\u2190', 0xAD: '\u2191', 0xAE: '\u2192', 0xAF: '\u2193', 0xB0: '\u00B0', 0xB1: '\u00B1',
+    0xB2: '\u2033', 0xB3: '\u2265', 0xB4: '\u00D7', 0xB5: '\u221D', 0xB6: '\u2202', 0xB7: '\u2022', 0xB8: '\u00F7',
+    0xB9: '\u2260', 0xBA: '\u2261', 0xBB: '\u2248', 0xBC: '\u2026', 0xC4: '\u2297', 0xC5: '\u2295', 0xC6: '\u2205',
+    0xC7: '\u2229', 0xC8: '\u222A', 0xC9: '\u2283', 0xCA: '\u2287', 0xCB: '\u2284', 0xCC: '\u2282', 0xCD: '\u2286',
+    0xCE: '\u2208', 0xCF: '\u2209', 0xD0: '\u2220', 0xD1: '\u2207', 0xD2: '\u00AE', 0xD3: '\u00A9', 0xD4: '\u2122',
+    0xD5: '\u220F', 0xD6: '\u221A', 0xD7: '\u22C5', 0xD8: '\u00AC', 0xD9: '\u2227', 0xDA: '\u2228', 0xDB: '\u21D4',
+    0xDC: '\u21D0', 0xDD: '\u21D1', 0xDE: '\u21D2', 0xDF: '\u21D3', 0xE5: '\u2211', 0xF2: '\u222B'
+};
+
+function sanitizeStudioSymbolTextJs(str) {
+    if (typeof str !== 'string' || str === '') return '';
+    return str
+        .replace(/[\uF020-\uF0FF]/g, ch => {
+            const byte = ch.charCodeAt(0) & 0xFF;
+            if (SYMBOL_FONT_BYTE_MAP_JS[byte] !== undefined) return SYMBOL_FONT_BYTE_MAP_JS[byte];
+            return (byte >= 0x20 && byte <= 0x7E) ? String.fromCharCode(byte) : '';
+        })
+        .replace(/[\x0B\x0C]/g, ' ')
+        .replace(/[\x00-\x08\x0E-\x1F\uFFFE\uFFFF]/g, '');
+}
+
+function decodeSymbolFontTextJs(str) {
+    const clean = sanitizeStudioSymbolTextJs(str);
+    let out = '';
+    for (let i = 0; i < clean.length; i++) {
+        const cp = clean.charCodeAt(i);
+        if (cp >= 0x20 && cp <= 0xFF && SYMBOL_FONT_BYTE_MAP_JS[cp] !== undefined) {
+            out += SYMBOL_FONT_BYTE_MAP_JS[cp];
+        } else {
+            out += clean[i];
+        }
+    }
+    return out;
+}
+
 function splitInlineStyleSegmentsJs(str) {
     if (typeof str !== 'string' || str === '') return [];
     const tokens = str.split(/(<\s*\/?\s*(?:i|em|b|strong|sup|sub)\s*>)/gi).filter(Boolean);
@@ -1384,7 +1431,7 @@ function splitInlineStyleSegmentsJs(str) {
 
 function stateTextToEditorHtml(str) {
     if (typeof str !== 'string' || str === '') return '';
-    return splitInlineStyleSegmentsJs(str).map(seg => {
+    return splitInlineStyleSegmentsJs(sanitizeStudioSymbolTextJs(str)).map(seg => {
         let html = escapeHtml(seg.text).replace(/\r?\n/g, '<br>');
         if (seg.sub) html = '<sub>' + html + '</sub>';
         else if (seg.sup) html = '<sup>' + html + '</sup>';
@@ -1399,9 +1446,10 @@ function editorHtmlToStateText(rootEl, singleLine = false) {
 
     const BLOCK_TAGS = new Set(['div', 'p', 'li', 'blockquote', 'section', 'article', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 
-    function serializeNode(node, activeBold, activeItalic, activeVert) {
+    function serializeNode(node, activeBold, activeItalic, activeVert, activeSymbolFont) {
         if (node.nodeType === Node.TEXT_NODE) {
-            return (node.nodeValue || '').replace(/\u00A0/g, ' ');
+            const rawTxt = (node.nodeValue || '').replace(/\u00A0/g, ' ');
+            return activeSymbolFont ? decodeSymbolFontTextJs(rawTxt) : sanitizeStudioSymbolTextJs(rawTxt);
         }
         if (node.nodeType !== Node.ELEMENT_NODE) {
             return '';
@@ -1419,6 +1467,11 @@ function editorHtmlToStateText(rootEl, singleLine = false) {
         }
 
         const styleAttr = (node.getAttribute('style') || '').toLowerCase();
+        const fontFaceAttr = (node.getAttribute('face') || '').toLowerCase();
+        const ff = (node.style && node.style.fontFamily ? String(node.style.fontFamily).toLowerCase() : '');
+        const isSymbolFontNode = /(?:^|[,'"\s])symbol(?:[,'"\s;]|$)/.test(ff)
+            || /font-family\s*:\s*['"]?symbol\b/.test(styleAttr)
+            || (tag === 'font' && fontFaceAttr.trim() === 'symbol');
         const fw = (node.style && node.style.fontWeight ? String(node.style.fontWeight).toLowerCase() : '');
         const fs = (node.style && node.style.fontStyle ? String(node.style.fontStyle).toLowerCase() : '');
         const va = (node.style && node.style.verticalAlign ? String(node.style.verticalAlign).toLowerCase() : '');
@@ -1431,12 +1484,13 @@ function editorHtmlToStateText(rootEl, singleLine = false) {
         const nextI = activeItalic || isItalicNode;
         const nodeVert = isSubNode ? 'sub' : (isSupNode ? 'sup' : '');
         const nextVert = nodeVert || activeVert;
+        const nextSym = activeSymbolFont || isSymbolFontNode;
 
         let inner = '';
         const children = Array.from(node.childNodes);
         children.forEach((child, idx) => {
             const isBlk = child.nodeType === Node.ELEMENT_NODE && BLOCK_TAGS.has(child.tagName.toLowerCase());
-            const chunk = serializeNode(child, nextB, nextI, nextVert);
+            const chunk = serializeNode(child, nextB, nextI, nextVert, nextSym);
             if (isBlk && idx > 0 && inner !== '' && !inner.endsWith('\n')) {
                 inner += '\n';
             }
@@ -1464,10 +1518,10 @@ function editorHtmlToStateText(rootEl, singleLine = false) {
         if (isBlk && idx > 0 && raw !== '' && !raw.endsWith('\n')) {
             raw += '\n';
         }
-        raw += serializeNode(ch, false, false, '');
+        raw += serializeNode(ch, false, false, '', false);
     });
 
-    raw = raw
+    raw = sanitizeStudioSymbolTextJs(raw)
         .replace(/<\/b>(\s*)<b>/g, '$1')
         .replace(/<\/i>(\s*)<i>/g, '$1')
         .replace(/<\/sup><sup>/g, '')
@@ -1498,15 +1552,20 @@ function handleRichEditorPaste(ev) {
     const dt = ev.clipboardData || window.clipboardData;
     let cleanText = '';
     if (dt) {
-        const htmlRaw = dt.getData('text/html');
-        if (htmlRaw) {
+        const htmlRaw = dt.getData('text/html') || '';
+        const plainRaw = dt.getData('text/plain') || '';
+        const hasWordMathComment = /msEquation|m:oMath/i.test(htmlRaw);
+        if (htmlRaw && !hasWordMathComment) {
             const parsedDoc = new DOMParser().parseFromString(htmlRaw, 'text/html');
             cleanText = editorHtmlToStateText(parsedDoc.body, editorEl.dataset.singleLine === '1');
+            if (!cleanText.trim() && plainRaw.trim()) {
+                cleanText = plainRaw;
+            }
         } else {
-            cleanText = dt.getData('text/plain') || '';
+            cleanText = plainRaw;
         }
     }
-    cleanText = cleanText
+    cleanText = sanitizeStudioSymbolTextJs(cleanText)
         .replace(/[\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000]+/g, ' ')
         .replace(/[ \t]{2,}/g, ' ')
         .trim();
@@ -3337,7 +3396,7 @@ function replaceOccurrenceSafely(text, found, replacement) {
         const rx = new RegExp('(^|[^A-Za-zÀ-ÿ0-9])' + escaped + '(?=$|[^A-Za-zÀ-ÿ0-9])', 'u');
         if (rx.test(text)) return text.replace(rx, (_, p1) => p1 + replacement);
     }
-    return text.replace(found, replacement);
+    return text.replace(found, () => replacement);
 }
 
 function applyAuditFix(issueId) {
@@ -3626,7 +3685,7 @@ async function runAiRestructure() {
 
 function normalizeParagraphSpacingJs(str) {
     if (typeof str !== 'string') return '';
-    return str
+    return sanitizeStudioSymbolTextJs(str)
         .replace(/[\t\r\n\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000]+/g, ' ')
         .replace(/ {2,}/g, ' ')
         .trim();

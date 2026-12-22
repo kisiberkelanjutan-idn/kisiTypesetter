@@ -2402,7 +2402,7 @@ class KisiTypesetterHandler extends Handler
                 ), static fn ($k) => trim((string) $k) !== '')));
                 $idAlreadyPresent = false;
                 foreach ($idKeys as $k) {
-                    if (trim(strip_tags((string) ($updated[$k] ?? ''))) !== '') {
+                    if (trim(LanguageAuditor::stripHtmlTagsSafely((string) ($updated[$k] ?? ''))) !== '') {
                         $idAlreadyPresent = true;
                         break;
                     }
@@ -2430,7 +2430,7 @@ class KisiTypesetterHandler extends Handler
                     }
                 }
                 foreach ($enCandidates as $cand) {
-                    if (trim(strip_tags((string) ($updated[$cand] ?? ''))) !== '') {
+                    if (trim(LanguageAuditor::stripHtmlTagsSafely((string) ($updated[$cand] ?? ''))) !== '') {
                         $enAlreadyPresent = true;
                         break;
                     }
@@ -2920,8 +2920,12 @@ class KisiTypesetterHandler extends Handler
         if ($html === '') {
             return '';
         }
-        $text = preg_replace('/<\s*(br\s*\/?|\/p|\/div|\/li)\s*>/i', ' ', $html);
-        $text = strip_tags((string) $text);
+        $text = LanguageAuditor::sanitizeXmlUtf8Text($html);
+        $r = preg_replace('/<\s*(br\s*\/?|\/p|\/div|\/li)\s*>/i', ' ', $text);
+        if (is_string($r)) {
+            $text = $r;
+        }
+        $text = LanguageAuditor::stripHtmlTagsSafely($text);
         $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         return LanguageAuditor::normalizeParagraphSpacing($text);
     }
